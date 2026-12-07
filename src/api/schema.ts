@@ -146,6 +146,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workloads/{name}/redeploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run deploy() again on every worker of a workload
+         * @description Adds one to the workload's `generation` and saves the settings as a new version. Its
+         *     revision changes, so the workers redeploy in place one at a time, even when the script,
+         *     environment and artifacts are unchanged. Use it after pushing a new image under the same tag.
+         */
+        post: operations["redeployWorkload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Files uploaded for workloads */
+        get: operations["listArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a file, replacing one with the same name
+         * @description The body is the raw file, up to 8 GiB: a tar.gz of the service, a `docker save` image,
+         *     anything the workload's deploy() knows how to use. Workers download it through their
+         *     gateway, which fetches it from the brain once. Replacing a file that workloads use changes
+         *     their revision, and their workers redeploy in place one at a time.
+         */
+        put: operations["putArtifact"];
+        post?: never;
+        /**
+         * Delete a file
+         * @description Refused with 409 `in_use` while a workload lists it in `artifacts`.
+         */
+        delete: operations["deleteArtifact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/placement/candidates": {
         parameters: {
             query?: never;
@@ -638,7 +706,7 @@ export interface components {
             /** @enum {string} */
             severity: "warning" | "critical";
             /** @enum {string} */
-            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup" | "gateway_expiring" | "gateway_maintenance" | "instance_type_unavailable";
+            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup" | "gateway_expiring" | "gateway_maintenance" | "instance_type_unavailable" | "deploy_failed";
             message: string;
             /** Format: date-time */
             since: string;
@@ -667,17 +735,21 @@ export interface components {
                 ready: number;
                 draining: number;
                 registering: number;
+                updating: number;
             };
+            /** @description SHA-256 of the certificate on the client endpoint at `public_addr`. Clients pin it; empty until the first heartbeat. */
+            cert_sha256: string;
         };
         /**
          * @description launching: requested from the cloud, not booted yet.
          *     registering: booted, not yet registered and healthy at its gateway.
          *     ready: taking work.
+         *     updating: no new work; once in-flight work is done it runs the workload's deploy() again with the current revision, then takes work again.
          *     draining: no new work, finishing in-flight work.
          *     terminated: released.
          * @enum {string}
          */
-        InstanceState: "launching" | "registering" | "ready" | "draining" | "terminated";
+        InstanceState: "launching" | "registering" | "ready" | "updating" | "draining" | "terminated";
         Instance: {
             id: string;
             driver: string;
@@ -695,7 +767,8 @@ export interface components {
             workload?: string | null;
             /** @enum {string|null} */
             replica?: "A" | "B" | null;
-            workload_version?: string | null;
+            /** @description Workload revision the worker runs; compare with WorkloadStatus.revision. */
+            revision?: string | null;
             image_version?: string | null;
             private_ip?: string | null;
             /** Format: date-time */
@@ -709,7 +782,8 @@ export interface components {
             /**
              * @description reclaimed: the cloud reclaimed it, or it was released early after draining on a reclaim notice.
              *     scaled_down: no longer needed by the plan.
-             *     rollout: replaced by an instance on the current version.
+             *     rollout: replaced by an instance on the current image.
+             *     deploy_failed: deploy() failed or returned something other than True, or the worker did not take work again after a redeploy.
              *     drained: drained by its gateway without a request from the brain.
              *     manual: released or drained from the API.
              *     gateway_gone: its managed gateway expired or was released by hand; it cannot reach a new one.
@@ -718,15 +792,36 @@ export interface components {
              *     lost: disappeared from the cloud without a reclaim notice.
              * @enum {string|null}
              */
-            termination_reason?: "reclaimed" | "scaled_down" | "rollout" | "drained" | "manual" | "register_timeout" | "unhealthy" | "lost" | null;
-            /** @description Completed requests per second over the last 5 minutes. */
+            termination_reason?: "reclaimed" | "scaled_down" | "rollout" | "drained" | "manual" | "register_timeout" | "unhealthy" | "deploy_failed" | "lost" | null;
+            /** @description Completed requests per second over the last minute. */
             throughput_per_s?: number | null;
-            /** @description p95 request time over the last 5 minutes. */
+            /** @description p95 request time over the last minute; null when it took no requests. */
             p95_ms?: number | null;
+            /** @description Slots in use at its gateway, sticky sessions included. */
+            in_flight: number;
+            load?: components["schemas"]["MachineLoad"];
+        };
+        /** @description Whole-machine load the agent reports every 15 seconds; absent until the second report. */
+        MachineLoad: {
+            /** @description Average over all vCPUs since the previous report, 0 to 100. */
+            cpu_percent: number;
+            /** @description MemTotal minus MemAvailable. */
+            memory_used_gib: number;
+            memory_total_gib: number;
         };
         WorkloadStatus: {
             name: string;
-            version: string;
+            /**
+             * @description Hash of everything a worker runs: the script (resolved from `script_name`), env,
+             *     artifact contents, port, health check, deploy timeout and generation.
+             */
+            revision: string;
+            /** @description Workers not draining. */
+            instances: number;
+            /** @description Of those, the ones running `revision`. Show "3/4 updated" during a rollout. */
+            up_to_date_instances: number;
+            /** @description Set when deploy() of the current revision failed. No worker is launched or redeployed with this revision until the workload settings change. */
+            deploy_failure: components["schemas"]["DeployFailure"] | null;
             target_concurrency: number;
             current_concurrency: number;
             sla_p95_ms: number;
@@ -793,8 +888,24 @@ export interface components {
                 cost_per_hour: number;
             }[];
         };
+        DeployFailure: {
+            revision: string;
+            instance_id: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The error and the last 4 KiB of what the script printed. */
+            error: string;
+        };
+        Artifact: {
+            name: string;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            uploaded_at: string;
+        };
         /** @enum {string} */
-        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
+        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
         Event: {
             /** @description Monotonic. Sorting by ID equals sorting by time. */
             id: string;
@@ -851,17 +962,20 @@ export interface components {
         };
         /**
          * @description capacity: ready concurrency.
-         *     in_flight: requests in progress.
+         *     in_flight: slots in use, sticky sessions included.
          *     throughput: completed requests per second.
-         *     p95_ms: p95 request time.
-         *     error_rate: failed requests / all requests.
+         *     p95_ms: p95 request time, from a histogram; groups at the same time are averaged.
+         *     error_rate: requests with no response from the worker, or a 5xx, / all requests.
+         *     rejected: requests that found no free slot before their deadline, per minute.
+         *     cpu_percent: machine CPU use per instance, 0 to 100; groups are averaged.
+         *     memory_used_gib: machine memory in use per instance; groups are averaged.
          *     instances: instance count, terminated excluded.
          *     spend_per_hour: current hourly spend.
          *     reclaims: reclaim notices per bucket.
          *     recovery_seconds: average recovery time of reclaims in the bucket.
          * @enum {string}
          */
-        MetricName: "capacity" | "in_flight" | "throughput" | "p95_ms" | "error_rate" | "instances" | "spend_per_hour" | "reclaims" | "recovery_seconds";
+        MetricName: "capacity" | "in_flight" | "throughput" | "p95_ms" | "error_rate" | "rejected" | "cpu_percent" | "memory_used_gib" | "instances" | "spend_per_hour" | "reclaims" | "recovery_seconds";
         MetricSeries: {
             name: components["schemas"]["MetricName"];
             /**
@@ -893,6 +1007,8 @@ export interface components {
             budget: components["schemas"]["BudgetSettings"];
             placement: components["schemas"]["PlacementSettings"];
             machines: components["schemas"]["MachinePolicy"];
+            /** @description Deploy scripts shared by several workloads, which differ only in env. Editing one redeploys every workload that uses it. */
+            scripts: components["schemas"]["SharedScript"][];
             workloads: components["schemas"]["WorkloadSettings"][];
             images: components["schemas"]["ImageSettings"][];
             gateway: components["schemas"]["GatewaySettings"];
@@ -1027,16 +1143,31 @@ export interface components {
         WorkloadSettings: {
             name: string;
             /**
-             * @description Name of a registered workload implementation, `container` or `process`.
-             * @example container
+             * @description Python 3 script, standard library only, run as root on every worker at boot and on
+             *     every redeploy. It must define `deploy()`, which starts the service (or replaces the
+             *     one a previous deploy started) so that it listens on PORT, and returns True. Anything
+             *     else, an exception, or running past deploy_timeout_seconds counts as a failure.
+             *     Empty when `script_name` is set.
+             *
+             *     Environment: everything in `env`, plus PORT, GLEANER_CORES, GLEANER_SLOTS,
+             *     GLEANER_WORKLOAD, GLEANER_REVISION, GLEANER_DIR (a directory the script may keep
+             *     state in) and GLEANER_ARTIFACTS (where `artifacts` are downloaded to). Docker is
+             *     installed on cloud images.
              */
-            kind: string;
-            /** @description Image to run. Required for kind `container`. */
-            image?: string;
-            /** @description Command line to run. Required for kind `process`, which is meant for local development. */
-            command?: string[];
-            version: string;
-            /** @description Port the service listens on inside the container. Kind `process` gets a free port in the PORT environment variable and ignores this. */
+            script: string;
+            /** @description Name of a shared script in `scripts`, used instead of `script`. Empty when `script` is set. */
+            script_name: string;
+            /** @description Environment for the script. Keys must not be PORT or start with GLEANER_. */
+            env: {
+                [key: string]: string;
+            };
+            /** @description Names of uploaded files (`/artifacts`) the worker downloads, checks and puts in GLEANER_ARTIFACTS before calling deploy(). */
+            artifacts: string[];
+            /** @description Limit for downloading the artifacts, and separately for deploy(). The console defaults to 600. */
+            deploy_timeout_seconds: number;
+            /** @description Bumped by `POST /workloads/{name}/redeploy`. Keep the value you read when you PUT the settings. */
+            generation: number;
+            /** @description Port the service listens on, given to the script as PORT. 0 lets the agent pick a free one, for the local driver. */
             port: number;
             health_check: {
                 /** @example /healthz */
@@ -1056,12 +1187,11 @@ export interface components {
             sla_p95_ms: number;
             /** @description Share of peak concurrency replica B must carry alone while A recovers. */
             replica_b_peak_share: number;
-            /**
-             * @description Shell script run as root when the brain builds an image for a managed region,
-             *     for example to install the service or pull its container image. Changing it
-             *     rebuilds the images of all managed regions and rolls the instances over.
-             */
-            setup?: string;
+        };
+        SharedScript: {
+            name: string;
+            /** @description Same contract as WorkloadSettings.script. Workloads tell themselves apart by env. */
+            script: string;
         };
         /** @description The brain writes the entries of managed regions itself after each image build. */
         ImageSettings: {
@@ -1492,6 +1622,104 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
+    redeployWorkload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    listArtifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Artifact"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    putArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    deleteArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
     listCandidates: {
         parameters: {
             query?: never;
@@ -1691,7 +1919,8 @@ export interface operations {
                 to: components["parameters"]["To"];
                 /** @description Bucket size in seconds. */
                 step?: number;
-                group_by?: "region" | "instance_type" | "workload" | "gateway";
+                /** @description `instance` only applies to `cpu_percent` and `memory_used_gib`. */
+                group_by?: "region" | "instance_type" | "workload" | "gateway" | "instance";
                 region?: components["parameters"]["Region"];
                 workload?: components["parameters"]["Workload"];
             };
@@ -2185,23 +2414,23 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const pathsCostGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/cost"]["get"]["parameters"]["query"]["group_by"]> = ["day", "region", "instance_type", "workload"];
-export const pathsMetricsGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/metrics"]["get"]["parameters"]["query"]["group_by"]> = ["region", "instance_type", "workload", "gateway"];
+export const pathsMetricsGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/metrics"]["get"]["parameters"]["query"]["group_by"]> = ["region", "instance_type", "workload", "gateway", "instance"];
 export const pathsDriversDriverRegionsRegionOfferingsGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/offerings"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64", ""];
 export const pathsDriversDriverRegionsRegionGatewayPriceGetParametersQueryPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/gateway-price"]["get"]["parameters"]["query"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const pathsDriversDriverPriceComparisonGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64", ""];
 export const pathsDriversDriverPriceComparisonGetParametersQueryGateway_period_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["gateway_period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const alertSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["severity"]> = ["warning", "critical"];
-export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_expiring", "gateway_maintenance", "instance_type_unavailable"];
+export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_expiring", "gateway_maintenance", "instance_type_unavailable", "deploy_failed"];
 export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "provisioning"];
-export const instanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["InstanceState"]> = ["launching", "registering", "ready", "draining", "terminated"];
+export const instanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["InstanceState"]> = ["launching", "registering", "ready", "updating", "draining", "terminated"];
 export const instanceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Instance"]["arch"]> = ["amd64", "arm64"];
 export const workloadStatusReplicasReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WorkloadStatus"]["replicas"]["replica"]> = ["A", "B"];
 export const candidateArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["arch"]> = ["amd64", "arm64"];
 export const candidateStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["status"]> = ["measured", "benchmarking", "unmeasured", "excluded"];
 export const planItemsReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Plan"]["items"]["replica"]> = ["A", "B"];
-export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
+export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
 export const eventSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]["severity"]> = ["info", "warning", "critical"];
-export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "instances", "spend_per_hour", "reclaims", "recovery_seconds"];
+export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "rejected", "cpu_percent", "memory_used_gib", "instances", "spend_per_hour", "reclaims", "recovery_seconds"];
 export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["mode"]> = ["managed", "external"];
 export const regionGatewayPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const regionStatusGateway_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionStatus"]["gateway_mode"]> = ["managed", "external"];

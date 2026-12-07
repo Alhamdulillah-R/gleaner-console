@@ -7,9 +7,11 @@ import { useApi } from '../../app/session'
 import { Button, Card, Dialog, Empty, ErrorNote, Field, Input, Loaded, PageHeader, Table, Tabs } from '../../components/ui'
 import { formatTime } from '../../lib/format'
 import { ChangeList, ConflictNote, SaveReview, useSettingsDraft } from './draft'
-import { BudgetSection, GatewaySection, ImagesSection, MachinesSection, PlacementSection, RegionsEditor, WorkloadsSection } from './sections'
+import { ArtifactsSection } from './ArtifactsSection'
+import { BudgetSection, GatewaySection, ImagesSection, MachinesSection, PlacementSection, RegionsEditor } from './sections'
+import { ScriptsSection, WorkloadsSection } from './workloads'
 
-const tabs = ['regions', 'machines', 'budget', 'placement', 'workloads', 'images', 'gateway', 'history', 'tokens'] as const
+const tabs = ['regions', 'machines', 'workloads', 'scripts', 'artifacts', 'budget', 'placement', 'images', 'gateway', 'history', 'tokens'] as const
 type Tab = (typeof tabs)[number]
 
 /**
@@ -22,7 +24,7 @@ export function SettingsPage() {
   const draft = useSettingsDraft()
 
   const tab: Tab = (tabs as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as Tab : 'regions'
-  const editing = tab !== 'history' && tab !== 'tokens'
+  const editing = tab !== 'history' && tab !== 'tokens' && tab !== 'artifacts'
 
   return (
     <div>
@@ -57,6 +59,7 @@ export function SettingsPage() {
                 {tab === 'budget' && <BudgetSection draft={draft} />}
                 {tab === 'placement' && <PlacementSection draft={draft} />}
                 {tab === 'workloads' && <WorkloadsSection draft={draft} />}
+                {tab === 'scripts' && <ScriptsSection draft={draft} />}
                 {tab === 'images' && <ImagesSection draft={draft} />}
                 {tab === 'gateway' && <GatewaySection draft={draft} />}
               </>
@@ -66,6 +69,7 @@ export function SettingsPage() {
       )}
       {tab === 'history' && <HistoryPanel />}
       {tab === 'tokens' && <TokensPanel />}
+      {tab === 'artifacts' && <Card><ArtifactsSection /></Card>}
 
       <SaveReview draft={draft} open={reviewOpen} onClose={() => setReviewOpen(false)} />
     </div>

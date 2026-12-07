@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
 import { Badge, Card, Empty, Loaded, PageHeader, Stat, Table } from '../../components/ui'
-import { formatNumber, formatPercent } from '../../lib/format'
+import { formatNumber, formatPercent, formatTime } from '../../lib/format'
+import { RedeployButton } from './Redeploy'
 
 /**
  * workload 实时状态: 并发对目标、SLA 对实测 p95、A/B 副本分布和流量占比。
@@ -26,13 +27,33 @@ export function WorkloadsPage() {
             {data.items.map((workload) => {
               const overSla = workload.p95_ms !== null && workload.p95_ms !== undefined && workload.p95_ms > workload.sla_p95_ms
               return (
-                <Card key={workload.name} title={<span>{workload.name} <span className="font-normal text-ink-muted">{workload.version}</span></span>}>
+                <Card
+                  key={workload.name}
+                  title={<span>{workload.name} <span className="ml-1 font-mono text-xs font-normal text-ink-muted" title={workload.revision}>{workload.revision.slice(0, 12)}</span></span>}
+                  actions={<RedeployButton workload={workload.name} />}
+                >
+                  {workload.deploy_failure && (
+                    <div className="mb-4 rounded-lg border border-status-critical/40 bg-status-critical/5 p-3">
+                      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <Badge tone="critical">{t('workloads.deployFailed')}</Badge>
+                        <span className="text-ink-secondary">{t('workloads.deployFailedAt', { time: formatTime(workload.deploy_failure.at) })}</span>
+                        <span className="font-mono text-xs text-ink-muted">{workload.deploy_failure.instance_id} · {workload.deploy_failure.revision.slice(0, 12)}</span>
+                      </div>
+                      <p className="mb-2 text-xs text-ink-secondary">{t('workloads.deployFailedHint')}</p>
+                      <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md bg-ink px-3 py-2 font-mono text-xs leading-relaxed text-canvas">{workload.deploy_failure.error}</pre>
+                    </div>
+                  )}
                   <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                     <Stat label={t('workloads.concurrency')} value={`${formatNumber(workload.current_concurrency)} / ${formatNumber(workload.target_concurrency)}`} />
                     <Stat
                       label={t('workloads.p95')}
                       value={workload.p95_ms == null ? '—' : `${formatNumber(workload.p95_ms)} ms`}
                       hint={<>{t('workloads.sla', { value: workload.sla_p95_ms })} {overSla && <Badge tone="critical">{t('workloads.overSla')}</Badge>}</>}
+                    />
+                    <Stat
+                      label={t('workloads.updated')}
+                      value={`${formatNumber(workload.up_to_date_instances)} / ${formatNumber(workload.instances)}`}
+                      hint={workload.up_to_date_instances < workload.instances && workload.deploy_failure === null ? <Badge tone="neutral" live>{t('workloads.rolling')}</Badge> : undefined}
                     />
                     <Stat label={t('workloads.throughput')} value={workload.throughput_per_s == null ? '—' : `${formatNumber(workload.throughput_per_s, 1)}/s`} />
                   </div>

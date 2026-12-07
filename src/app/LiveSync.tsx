@@ -37,7 +37,11 @@ export function LiveSync() {
         keys.push('settings', 'placement', 'workloads', 'overview')
         break
       case 'rollout':
-        keys.push('instances', 'workloads')
+      case 'deploy':
+        keys.push('instances', 'workloads', 'overview')
+        break
+      case 'artifact':
+        keys.push('artifacts', 'workloads')
         break
       case 'control':
         keys.push('control', 'overview')

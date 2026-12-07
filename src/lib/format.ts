@@ -108,3 +108,21 @@ export function localDay(time: number | string): string {
   const day = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${month}-${day}`
 }
+
+/**
+ * 字节数按 KiB / MiB / GiB 显示。
+ */
+export function formatBytes(value: number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return dash
+  }
+
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  let size = value
+  let unit = 0
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024
+    unit += 1
+  }
+  return `${formatNumber(size, unit === 0 ? 0 : 1)} ${units[unit]}`
+}

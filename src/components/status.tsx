@@ -7,6 +7,7 @@ const stateTone: Record<string, Tone> = {
   launching: 'neutral',
   registering: 'neutral',
   ready: 'good',
+  updating: 'neutral',
   draining: 'warning',
   terminated: 'muted',
   online: 'good',

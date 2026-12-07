@@ -78,7 +78,7 @@ export function InstanceTable({ items }: { items: Instance[] }) {
                 </td>
                 <td className="whitespace-nowrap">{instance.workload ?? '—'}{instance.replica && <span className="text-ink-muted"> · {instance.replica}</span>}</td>
                 <td>
-                  {instance.workload_version ?? '—'}
+                  <span className="font-mono text-xs" title={instance.revision ?? undefined}>{instance.revision ? instance.revision.slice(0, 12) : '—'}</span>
                   {instance.image_version && <div className="text-xs text-ink-muted">{t('instances.image', { version: instance.image_version })}</div>}
                 </td>
                 <td className="whitespace-nowrap" title={formatTime(instance.launched_at)}>{active ? formatSince(instance.launched_at, now) : formatTime(instance.terminated_at)}</td>

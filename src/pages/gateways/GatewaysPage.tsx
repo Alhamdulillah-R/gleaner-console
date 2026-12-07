@@ -53,7 +53,7 @@ export function GatewaysPage() {
                     <td>{formatNumber(gateway.capacity)}</td>
                     <td>{formatNumber(gateway.in_flight)}</td>
                     <td className="whitespace-nowrap">
-                      {gateway.workers.ready} {t('enum.instanceState.ready')} · {gateway.workers.registering} {t('enum.instanceState.registering')} · {gateway.workers.draining} {t('enum.instanceState.draining')}
+                      {gateway.workers.ready} {t('enum.instanceState.ready')} · {gateway.workers.registering} {t('enum.instanceState.registering')} · {gateway.workers.updating} {t('enum.instanceState.updating')} · {gateway.workers.draining} {t('enum.instanceState.draining')}
                     </td>
                     <td>{gateway.version || '—'}</td>
                   </tr>

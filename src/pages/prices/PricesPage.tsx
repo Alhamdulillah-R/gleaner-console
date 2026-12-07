@@ -233,8 +233,6 @@ export function PricesPage() {
         </div>
       </Card>
 
-      <SizingPanel driver={driver} regions={selectedRegions} workloads={draft.base?.workloads ?? []} />
-
       <Loaded query={comparison}>
         {(data) => {
           const priced = data.regions.filter((region) => region.cheapest !== null)
@@ -379,6 +377,8 @@ export function PricesPage() {
           )
         }}
       </Loaded>
+
+      <SizingPanel driver={driver} regions={selectedRegions} workloads={draft.base?.workloads ?? []} />
 
       <SaveReview draft={draft} open={reviewing} onClose={() => { setReviewing(false); draft.reset() }} />
     </div>
