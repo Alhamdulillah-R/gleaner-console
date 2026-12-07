@@ -101,9 +101,9 @@ export function NewRegion() {
           )}
 
           {target !== '' && effectiveMode === 'managed' && (
-            <div className="fresh-in grid gap-4 sm:grid-cols-[1fr_auto]">
+            <div className="fresh-in grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <Field label={t('settings.gatewayType')} hint={t('regions.gatewayTypeHint')}>
-                <Select value={gatewayType} onChange={(e) => setGatewayType(e.target.value)} disabled={offerings.isPending || offerings.isError}>
+                <Select className="w-full min-w-0" value={gatewayType} onChange={(e) => setGatewayType(e.target.value)} disabled={offerings.isPending || offerings.isError}>
                   <option value="" disabled>{offerings.isPending ? t('common.loading') : t('regions.pickType')}</option>
                   {types.map((offering) => (
                     <option key={offering.instance_type} value={offering.instance_type}>
