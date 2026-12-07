@@ -15,7 +15,7 @@ export function LiveSync() {
 
     switch (group) {
       case 'instance':
-        keys.push('overview', 'instances', 'gateways', 'workloads', 'placement')
+        keys.push('overview', 'instances', 'gateways', 'workloads', 'placement', 'deploys')
         break
       case 'recovery':
         keys.push('overview', 'instances', 'workloads')
@@ -38,7 +38,7 @@ export function LiveSync() {
         break
       case 'rollout':
       case 'deploy':
-        keys.push('instances', 'workloads', 'overview')
+        keys.push('instances', 'workloads', 'overview', 'deploys')
         break
       case 'artifact':
         keys.push('artifacts', 'workloads')

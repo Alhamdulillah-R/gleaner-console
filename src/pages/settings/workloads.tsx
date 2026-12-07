@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Badge, Button, Empty, Field, Input, NumberInput, Select } from '../../components/ui'
+import { Badge, Button, Empty, Field, Input, NumberInput, Select, Textarea } from '../../components/ui'
 import { formatBytes } from '../../lib/format'
 import { RedeployButton } from '../workloads/Redeploy'
 import type { SettingsDraft } from './draft'
@@ -297,6 +297,32 @@ export function WorkloadsSection({ draft }: SectionProps) {
             )}
 
             <div className="mt-4">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink-secondary">{t('workloadForm.logCommand')}</span>
+              <Textarea
+                rows={2}
+                className="w-full font-mono text-xs"
+                spellCheck={false}
+                value={workload.log_command}
+                placeholder={t('workloadForm.logCommandEmpty')}
+                onChange={(e) => set((target) => { target.log_command = e.target.value })}
+              />
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                {t('workloadForm.logExamples')}
+                {['docker logs -f --tail 0 "$SERVICE"', 'journalctl -fu myservice -o cat', 'tail -F /var/log/myservice.log'].map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    className="rounded bg-plane px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary hover:bg-line"
+                    onClick={() => set((target) => { target.log_command = example })}
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-ink-muted">{t('workloadForm.logCommandHint')}</p>
+            </div>
+
+            <div className="mt-4">
               <span className="mb-1.5 block text-[13px] font-medium text-ink-secondary">{t('workloadForm.artifacts')}</span>
               <ArtifactPicker value={workload.artifacts} onChange={(artifacts) => set((target) => { target.artifacts = artifacts })} />
             </div>
@@ -343,6 +369,7 @@ export function WorkloadsSection({ draft }: SectionProps) {
               env: {},
               artifacts: [],
               deploy_timeout_seconds: 600,
+              log_command: '',
               generation: 0,
               port: 8080,
               health_check: { path: '/healthz', interval_seconds: 5 },

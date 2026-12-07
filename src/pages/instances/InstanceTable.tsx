@@ -6,6 +6,7 @@ import { useApi } from '../../app/session'
 import { EnumBadge } from '../../components/status'
 import { Button, Dialog, Empty, ErrorNote, Table, useNow } from '../../components/ui'
 import { formatMoney, formatNumber, formatSince, formatTime } from '../../lib/format'
+import { LogsDialog } from './LogsDialog'
 
 type Instance = Schemas['Instance']
 
@@ -18,6 +19,7 @@ export function InstanceTable({ items }: { items: Instance[] }) {
   const queryClient = useQueryClient()
   const now = useNow(10_000)
   const [pending, setPending] = useState<{ instance: Instance; action: 'drain' | 'terminate' } | null>(null)
+  const [logs, setLogs] = useState<string | null>(null)
 
   const act = useMutation({
     mutationFn: ({ instance, action }: { instance: Instance; action: 'drain' | 'terminate' }) => {
@@ -87,6 +89,7 @@ export function InstanceTable({ items }: { items: Instance[] }) {
                 <td className="whitespace-nowrap text-right">
                   {active && (
                     <>
+                      {instance.workload && <Button variant="ghost" onClick={() => setLogs(instance.id)}>{t('logs.button')}</Button>}
                       <Button variant="ghost" disabled={instance.state === 'draining'} onClick={() => { act.reset(); setPending({ instance, action: 'drain' }) }}>{t('instances.drain')}</Button>
                       <Button variant="ghost" className="text-status-critical" onClick={() => { act.reset(); setPending({ instance, action: 'terminate' }) }}>{t('instances.terminate')}</Button>
                     </>
@@ -112,6 +115,8 @@ export function InstanceTable({ items }: { items: Instance[] }) {
           </>
         )}
       </Dialog>
+
+      <LogsDialog instanceId={logs} onClose={() => setLogs(null)} />
     </>
   )
 }

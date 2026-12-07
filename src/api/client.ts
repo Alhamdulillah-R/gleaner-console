@@ -89,8 +89,15 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
     return data as T
   }
 
-  // brain 前面可能有代理, 返回的不一定是 Error schema
-  const body = error as Partial<Schemas['Error']> | string | undefined
+  // brain 前面可能有代理, 返回的不一定是 Error schema; 按文本取的接口, 错误体也是文本
+  let body = error as Partial<Schemas['Error']> | string | undefined
+  if (typeof body === 'string' && body.startsWith('{')) {
+    try {
+      body = JSON.parse(body) as Partial<Schemas['Error']>
+    } catch {
+      // 不是 JSON, 按原文显示
+    }
+  }
   if (typeof body === 'object' && body !== null && body.error) {
     throw new ApiError(response.status, body.error.code, body.error.message)
   }

@@ -126,6 +126,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instances/{id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last lines of an instance's service log
+         * @description What the workload's `log_command` printed on this instance. Agents send it every
+         *     5 seconds, at most 64 KiB per instance each time; when a service prints more, the
+         *     rest is dropped and a `[gleaner] dropped N bytes of log output` line marks the gap.
+         *     The brain keeps at most 100 MiB per instance, in two 50 MiB files, so at least the
+         *     last 50 MiB is always there. Logs are deleted when the instance is released, and
+         *     this returns 404 from then on.
+         */
+        get: operations["getInstanceLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instances/{id}/logs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow an instance's service log as Server-Sent Events
+         * @description The first message holds the last `tail` lines, then each message holds the lines that
+         *     arrived since, about every 5 seconds while the service prints. `data` is
+         *     `{"at": "<time>", "lines": ["..."]}`. When the instance is released, or the client
+         *     reads too slowly to keep up, the server sends an `end` event and closes; reconnect
+         *     and use `tail` to catch up. The server sends a `ping` comment every 15 seconds.
+         *     Like `/events/stream`, it accepts the admin token as the `token` query parameter.
+         */
+        get: operations["streamInstanceLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workloads": {
         parameters: {
             query?: never;
@@ -162,6 +212,48 @@ export interface paths {
          *     environment and artifacts are unchanged. Use it after pushing a new image under the same tag.
          */
         post: operations["redeployWorkload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workloads/{name}/deploys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Runs of the deploy script, newest first
+         * @description One record for every time a worker ran the workload's deploy script, successful or
+         *     not, kept for 7 days, also after the instance is released.
+         */
+        get: operations["listDeploys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deploys/{id}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What one run of the deploy script printed
+         * @description Standard output and error together. Output over 256 KiB keeps the first 16 KiB and
+         *     the last 240 KiB, with a `[gleaner] ... N bytes omitted ...` line between them.
+         */
+        get: operations["getDeployOutput"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -895,6 +987,23 @@ export interface components {
             at: string;
             /** @description The error and the last 4 KiB of what the script printed. */
             error: string;
+            /** @description The failed run in `/workloads/{name}/deploys`, for its full output. Missing until the worker's record reaches the brain, usually a few seconds. */
+            deploy_id?: string;
+        };
+        Deploy: {
+            id: string;
+            workload: string;
+            instance_id: string;
+            revision: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string;
+            /** @description 0 is success. -1 when the script timed out or never started, for example because an artifact failed to download. */
+            exit_code: number;
+            timed_out: boolean;
+            /** @description Bytes of output kept, see `/deploys/{id}/output`. */
+            size: number;
         };
         Artifact: {
             name: string;
@@ -905,7 +1014,7 @@ export interface components {
             uploaded_at: string;
         };
         /** @enum {string} */
-        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
+        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.deployed" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
         Event: {
             /** @description Monotonic. Sorting by ID equals sorting by time. */
             id: string;
@@ -1166,6 +1275,15 @@ export interface components {
             artifacts: string[];
             /** @description Limit for downloading the artifacts, and separately for running the script. The console defaults to 600. */
             deploy_timeout_seconds: number;
+            /**
+             * @description Command that prints the service's log, run after every successful deploy and
+             *     restarted 5 seconds after it exits, with the same environment as the deploy script.
+             *     The first line can pick the interpreter the same way; without one it runs with bash.
+             *     Empty means no service log. For example `docker logs -f --tail 0 "$SERVICE"`,
+             *     `journalctl -fu myservice -o cat` or `tail -F /var/log/myservice.log`. What it
+             *     prints is in `/instances/{id}/logs`. Changing it redeploys the workers.
+             */
+            log_command: string;
             /** @description Bumped by `POST /workloads/{name}/redeploy`. Keep the value you read when you PUT the settings. */
             generation: number;
             /** @description Port the service listens on, given to the script as PORT. 0 lets the agent pick a free one, for the local driver. */
@@ -1599,6 +1717,61 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
+    getInstanceLogs: {
+        parameters: {
+            query?: {
+                /** @description Number of lines, from the end. */
+                tail?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines, each ending with a newline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    streamInstanceLogs: {
+        parameters: {
+            query?: {
+                /** @description Number of lines in the first message. */
+                tail?: number;
+                token?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Log stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
     listWorkloads: {
         parameters: {
             query?: never;
@@ -1641,6 +1814,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Settings"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    listDeploys: {
+        parameters: {
+            query?: {
+                instance_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Deploy"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    getDeployOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -2429,7 +2655,7 @@ export const workloadStatusReplicasReplicaValues: ReadonlyArray<FlattenedDeepReq
 export const candidateArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["arch"]> = ["amd64", "arm64"];
 export const candidateStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["status"]> = ["measured", "benchmarking", "unmeasured", "excluded"];
 export const planItemsReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Plan"]["items"]["replica"]> = ["A", "B"];
-export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
+export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.deployed", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
 export const eventSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]["severity"]> = ["info", "warning", "critical"];
 export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "rejected", "cpu_percent", "memory_used_gib", "instances", "spend_per_hour", "reclaims", "recovery_seconds"];
 export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["mode"]> = ["managed", "external"];

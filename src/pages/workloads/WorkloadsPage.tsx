@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
 import { Badge, Card, Empty, Loaded, PageHeader, Stat, Table } from '../../components/ui'
 import { formatNumber, formatPercent, formatTime } from '../../lib/format'
+import { DeployList } from './DeployList'
+import { DeployOutputDialog } from './DeployOutput'
 import { RedeployButton } from './Redeploy'
 
 /**
@@ -12,6 +15,7 @@ import { RedeployButton } from './Redeploy'
 export function WorkloadsPage() {
   const { t } = useTranslation()
   const api = useApi()
+  const [viewing, setViewing] = useState<string | null>(null)
 
   const workloads = useQuery({
     queryKey: ['workloads'],
@@ -39,7 +43,12 @@ export function WorkloadsPage() {
                         <span className="text-ink-secondary">{t('workloads.deployFailedAt', { time: formatTime(workload.deploy_failure.at) })}</span>
                         <span className="font-mono text-xs text-ink-muted">{workload.deploy_failure.instance_id} · {workload.deploy_failure.revision.slice(0, 12)}</span>
                       </div>
-                      <p className="mb-2 text-xs text-ink-secondary">{t('workloads.deployFailedHint')}</p>
+                      <p className="mb-2 text-xs text-ink-secondary">
+                        {t('workloads.deployFailedHint')}
+                        {workload.deploy_failure.deploy_id && (
+                          <button type="button" className="ml-2 text-accent-strong hover:underline" onClick={() => setViewing(workload.deploy_failure!.deploy_id!)}>{t('deploys.fullOutput')}</button>
+                        )}
+                      </p>
                       <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md bg-ink px-3 py-2 font-mono text-xs leading-relaxed text-canvas">{workload.deploy_failure.error}</pre>
                     </div>
                   )}
@@ -95,12 +104,14 @@ export function WorkloadsPage() {
                       ))}
                     </tbody>
                   </Table>
+                  <DeployList workload={workload.name} />
                 </Card>
               )
             })}
           </div>
         )}
       </Loaded>
+      <DeployOutputDialog deployId={viewing} onClose={() => setViewing(null)} />
     </div>
   )
 }
