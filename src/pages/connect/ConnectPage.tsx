@@ -1,0 +1,64 @@
+import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { createApiClient, unwrap } from '../../api/client'
+import { useSessionControl } from '../../app/session'
+import { Button, ErrorNote, Field, Input } from '../../components/ui'
+import { setLanguage } from '../../i18n'
+
+/**
+ * 首次打开时填 brain 地址和管理员 token, 先试连再保存。
+ */
+export function ConnectPage() {
+  const { t, i18n } = useTranslation()
+  const { connect, disconnectReason } = useSessionControl()
+  const [brain, setBrain] = useState(() => window.location.origin)
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+
+    const connection = { brain: brain.trim(), token: token.trim() }
+    const api = createApiClient(connection, () => {})
+
+    try {
+      await unwrap(api.GET('/control'))
+      connect(connection)
+    } catch (err) {
+      setError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex min-h-full items-center justify-center p-4">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-lg border border-line bg-surface p-6">
+        <div className="mb-5 flex items-center justify-between">
+          <h1 className="text-lg font-semibold">{t('connect.title')}</h1>
+          <Button variant="ghost" onClick={() => setLanguage(i18n.language === 'zh' ? 'en' : 'zh')}>
+            {i18n.language === 'zh' ? 'English' : '简体中文'}
+          </Button>
+        </div>
+
+        {disconnectReason === 'unauthorized' && (
+          <div className="mb-4 text-sm text-status-critical">{t('connect.unauthorized')}</div>
+        )}
+
+        <div className="flex flex-col gap-4">
+          <Field label={t('connect.brain')} hint={t('connect.brainHint')}>
+            <Input value={brain} onChange={(e) => setBrain(e.target.value)} required />
+          </Field>
+          <Field label={t('connect.token')}>
+            <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required />
+          </Field>
+          {error != null && <ErrorNote error={error} />}
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? t('connect.checking') : t('connect.submit')}</Button>
+        </div>
+      </form>
+    </div>
+  )
+}

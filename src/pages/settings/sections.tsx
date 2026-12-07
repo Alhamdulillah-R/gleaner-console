@@ -1,0 +1,395 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { unwrap } from '../../api/client'
+import { useApi } from '../../app/session'
+import { Button, Empty, Field, Input, Loaded, NumberInput, Select, Table } from '../../components/ui'
+import { formatMoney, formatNumber } from '../../lib/format'
+import type { SettingsDraft } from './draft'
+
+type SectionProps = { draft: SettingsDraft }
+
+/**
+ * 地域设置表; withTypes 为 true 时可以展开选允许的机型。
+ */
+export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: boolean }) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [adding, setAdding] = useState('')
+
+  const drivers = useQuery({
+    queryKey: ['drivers'],
+    queryFn: () => unwrap(api.GET('/drivers')),
+    enabled: withTypes,
+  })
+
+  const regions = draft.draft?.regions ?? []
+  const configured = new Set(regions.map((region) => `${region.driver}/${region.region}`))
+  const addable = (drivers.data?.items ?? [])
+    .flatMap((driver) => driver.regions.map((region) => `${driver.name}/${region}`))
+    .filter((key) => !configured.has(key))
+
+  return (
+    <div>
+      {regions.length === 0 ? <Empty>{t('settings.noRegions')}</Empty> : (
+        <Table>
+          <thead>
+            <tr>
+              <th>{t('common.region')}</th>
+              <th>{t('settings.enabled')}</th>
+              <th>{t('settings.preferenceWeight')}</th>
+              <th>{t('settings.maxInstances')}</th>
+              <th>{t('settings.maxSpotPrice')}</th>
+              {withTypes && <th>{t('settings.instanceTypes')}</th>}
+              {withTypes && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {regions.map((region, index) => {
+              const key = `${region.driver}/${region.region}`
+              return (
+                <RegionRow key={key} draft={draft} index={index} withTypes={withTypes} expanded={expanded === key} onToggle={() => setExpanded(expanded === key ? null : key)} />
+              )
+            })}
+          </tbody>
+        </Table>
+      )}
+
+      {withTypes && (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <Field label={t('settings.addRegion')}>
+            <Select value={adding} onChange={(e) => setAdding(e.target.value)}>
+              <option value="" />
+              {addable.map((key) => <option key={key} value={key}>{key}</option>)}
+            </Select>
+          </Field>
+          <Button
+            disabled={adding === ''}
+            onClick={() => {
+              const [driver, region] = adding.split('/')
+              draft.update((next) => {
+                next.regions.push({
+                  driver,
+                  region,
+                  enabled: true,
+                  preference_weight: 1,
+                  max_instances: 0,
+                  instance_types: [],
+                  max_spot_price: null,
+                })
+              })
+              setAdding('')
+            }}
+          >
+            {t('common.add')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RegionRow({ draft, index, withTypes, expanded, onToggle }: SectionProps & { index: number; withTypes: boolean; expanded: boolean; onToggle: () => void }) {
+  const { t } = useTranslation()
+  const region = draft.draft!.regions[index]
+
+  return (
+    <>
+      <tr>
+        <td className="whitespace-nowrap">{region.driver}/{region.region}</td>
+        <td>
+          <input
+            type="checkbox"
+            checked={region.enabled}
+            onChange={(e) => draft.update((next) => { next.regions[index].enabled = e.target.checked })}
+          />
+        </td>
+        <td>
+          <NumberInput
+            className="w-24"
+            value={region.preference_weight}
+            step={0.1}
+            min={0}
+            onChange={(value) => draft.update((next) => { next.regions[index].preference_weight = value ?? 0 })}
+          />
+        </td>
+        <td>
+          <NumberInput
+            className="w-24"
+            value={region.max_instances}
+            min={0}
+            onChange={(value) => draft.update((next) => { next.regions[index].max_instances = value ?? 0 })}
+          />
+        </td>
+        <td>
+          <NumberInput
+            className="w-28"
+            value={region.max_spot_price ?? null}
+            nullable
+            step={0.001}
+            min={0}
+            onChange={(value) => draft.update((next) => { next.regions[index].max_spot_price = value })}
+          />
+        </td>
+        {withTypes && (
+          <td className="text-xs text-ink-secondary">
+            {region.instance_types.length === 0 ? t('settings.allTypes') : region.instance_types.join(', ')}
+          </td>
+        )}
+        {withTypes && (
+          <td className="whitespace-nowrap text-right">
+            <Button variant="ghost" onClick={onToggle}>{expanded ? t('common.close') : t('settings.pickTypes')}</Button>
+            <Button variant="ghost" className="text-status-critical" onClick={() => draft.update((next) => { next.regions.splice(index, 1) })}>{t('common.remove')}</Button>
+          </td>
+        )}
+      </tr>
+      {withTypes && expanded && (
+        <tr>
+          <td colSpan={7} className="bg-plane">
+            <OfferingPicker draft={draft} index={index} />
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+function OfferingPicker({ draft, index }: SectionProps & { index: number }) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const region = draft.draft!.regions[index]
+
+  const offerings = useQuery({
+    queryKey: ['offerings', region.driver, region.region],
+    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/offerings', { params: { path: { driver: region.driver, region: region.region } } })),
+  })
+
+  return (
+    <Loaded query={offerings}>
+      {(data) => {
+        // 同一机型在多个可用区各有一行, 按机型合并, 价格取最低
+        const byType = new Map<string, (typeof data.items)[number]>()
+        for (const offering of data.items) {
+          const known = byType.get(offering.instance_type)
+          if (known === undefined || offering.price_per_hour < known.price_per_hour) {
+            byType.set(offering.instance_type, offering)
+          }
+        }
+        const types = [...byType.values()].sort((a, b) => a.price_per_hour - b.price_per_hour)
+
+        return (
+          <div>
+            <p className="mb-2 text-xs text-ink-muted">{t('settings.typesHint')}</p>
+            <div className="grid max-h-72 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+              {types.map((offering) => (
+                <label key={offering.instance_type} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={region.instance_types.includes(offering.instance_type)}
+                    onChange={(e) => draft.update((next) => {
+                      const list = next.regions[index].instance_types
+                      if (e.target.checked) {
+                        list.push(offering.instance_type)
+                      } else {
+                        list.splice(list.indexOf(offering.instance_type), 1)
+                      }
+                    })}
+                  />
+                  <span className="font-mono">{offering.instance_type}</span>
+                  <span className="text-xs text-ink-muted">
+                    {offering.cpu}C {formatNumber(offering.memory_gib)}G {offering.arch} · {formatMoney(offering.price_per_hour, offering.currency, 4)}/h
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )
+      }}
+    </Loaded>
+  )
+}
+
+export function BudgetSection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+  const budget = draft.draft!.budget
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Field label={t('settings.currency')}>
+        <Input value={budget.currency} onChange={(e) => draft.update((next) => { next.budget.currency = e.target.value })} />
+      </Field>
+      <Field label={t('settings.maxPerHour')}>
+        <NumberInput value={budget.max_per_hour} min={0} step={0.01} onChange={(value) => draft.update((next) => { next.budget.max_per_hour = value ?? 0 })} />
+      </Field>
+      <Field label={t('settings.maxPerDay')}>
+        <NumberInput value={budget.max_per_day} min={0} step={0.1} onChange={(value) => draft.update((next) => { next.budget.max_per_day = value ?? 0 })} />
+      </Field>
+      <Field label={t('settings.registerTimeout')} hint={t('settings.registerTimeoutHint')}>
+        <NumberInput value={budget.register_timeout_minutes} min={1} onChange={(value) => draft.update((next) => { next.budget.register_timeout_minutes = value ?? 1 })} />
+      </Field>
+    </div>
+  )
+}
+
+export function PlacementSection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+  const placement = draft.draft!.placement
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Field label={t('settings.optimizer')}>
+        <Input value={placement.optimizer} onChange={(e) => draft.update((next) => { next.placement.optimizer = e.target.value })} />
+      </Field>
+      <Field label={t('settings.stabilityWeight')} hint={t('settings.stabilityWeightHint')}>
+        <NumberInput value={placement.stability_weight} min={0} step={0.1} onChange={(value) => draft.update((next) => { next.placement.stability_weight = value ?? 0 })} />
+      </Field>
+      <Field label={t('settings.benchmarkMinutes')} hint={t('settings.benchmarkMinutesHint')}>
+        <NumberInput value={placement.benchmark_minutes} min={1} onChange={(value) => draft.update((next) => { next.placement.benchmark_minutes = value ?? 1 })} />
+      </Field>
+    </div>
+  )
+}
+
+export function WorkloadsSection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+  const workloads = draft.draft!.workloads
+
+  return (
+    <div className="flex flex-col gap-4">
+      {workloads.length === 0 && <Empty>{t('overview.noWorkloads')}</Empty>}
+      {workloads.map((workload, index) => {
+        const set = (edit: (target: typeof workload) => void) => draft.update((next) => edit(next.workloads[index]))
+        return (
+          <div key={index} className="rounded-md border border-line p-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label={t('settings.name')} hint={t('settings.nameHint')}>
+                <Input value={workload.name} pattern="[a-z0-9][a-z0-9\-]{0,62}" onChange={(e) => set((target) => { target.name = e.target.value })} />
+              </Field>
+              <Field label={t('settings.kind')}>
+                <Input value={workload.kind} onChange={(e) => set((target) => { target.kind = e.target.value })} />
+              </Field>
+              <Field label={t('settings.image')}>
+                <Input value={workload.image} onChange={(e) => set((target) => { target.image = e.target.value })} />
+              </Field>
+              <Field label={t('common.version')}>
+                <Input value={workload.version} onChange={(e) => set((target) => { target.version = e.target.value })} />
+              </Field>
+              <Field label={t('settings.healthPath')}>
+                <Input value={workload.health_check.path} onChange={(e) => set((target) => { target.health_check.path = e.target.value })} />
+              </Field>
+              <Field label={t('settings.healthPort')}>
+                <NumberInput value={workload.health_check.port} min={1} onChange={(value) => set((target) => { target.health_check.port = value ?? 0 })} />
+              </Field>
+              <Field label={t('settings.healthInterval')}>
+                <NumberInput value={workload.health_check.interval_seconds} min={1} onChange={(value) => set((target) => { target.health_check.interval_seconds = value ?? 1 })} />
+              </Field>
+              <Field label={t('settings.concurrencyPerCore')}>
+                <NumberInput value={workload.concurrency_per_core} min={1} onChange={(value) => set((target) => { target.concurrency_per_core = value ?? 1 })} />
+              </Field>
+              <Field label={t('settings.targetConcurrency')}>
+                <NumberInput value={workload.target_concurrency} min={0} onChange={(value) => set((target) => { target.target_concurrency = value ?? 0 })} />
+              </Field>
+              <Field label={t('settings.slaP95')}>
+                <NumberInput value={workload.sla_p95_ms} min={1} onChange={(value) => set((target) => { target.sla_p95_ms = value ?? 1 })} />
+              </Field>
+              <Field label={t('settings.replicaBShare')} hint={t('settings.replicaBShareHint')}>
+                <NumberInput value={workload.replica_b_peak_share} min={0} step={0.05} onChange={(value) => set((target) => { target.replica_b_peak_share = value ?? 0 })} />
+              </Field>
+            </div>
+            <div className="mt-3 text-right">
+              <Button variant="ghost" className="text-status-critical" onClick={() => draft.update((next) => { next.workloads.splice(index, 1) })}>{t('common.remove')}</Button>
+            </div>
+          </div>
+        )
+      })}
+      <div>
+        <Button
+          onClick={() => draft.update((next) => {
+            next.workloads.push({
+              name: '',
+              kind: 'container',
+              image: '',
+              version: '',
+              health_check: { path: '/healthz', port: 8080, interval_seconds: 5 },
+              concurrency_per_core: 1,
+              target_concurrency: 0,
+              sla_p95_ms: 1000,
+              replica_b_peak_share: 0.5,
+            })
+          })}
+        >
+          {t('settings.addWorkload')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function ImagesSection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+  const images = draft.draft!.images
+
+  return (
+    <div>
+      <p className="mb-3 text-xs text-ink-muted">{t('settings.imagesHint')}</p>
+      {images.length === 0 ? <Empty>{t('settings.noImages')}</Empty> : (
+        <Table>
+          <thead>
+            <tr>
+              <th>{t('common.driver')}</th>
+              <th>{t('common.region')}</th>
+              <th>{t('settings.imageId')}</th>
+              <th>{t('common.version')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {images.map((image, index) => (
+              <tr key={index}>
+                <td><Input className="w-32" value={image.driver} onChange={(e) => draft.update((next) => { next.images[index].driver = e.target.value })} /></td>
+                <td><Input className="w-36" value={image.region} onChange={(e) => draft.update((next) => { next.images[index].region = e.target.value })} /></td>
+                <td><Input className="w-56" value={image.image_id} onChange={(e) => draft.update((next) => { next.images[index].image_id = e.target.value })} /></td>
+                <td><Input className="w-28" value={image.version} onChange={(e) => draft.update((next) => { next.images[index].version = e.target.value })} /></td>
+                <td className="text-right">
+                  <Button variant="ghost" className="text-status-critical" onClick={() => draft.update((next) => { next.images.splice(index, 1) })}>{t('common.remove')}</Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      <Button className="mt-3" onClick={() => draft.update((next) => { next.images.push({ driver: '', region: '', image_id: '', version: '' }) })}>
+        {t('common.add')}
+      </Button>
+    </div>
+  )
+}
+
+function splitLines(text: string): string[] {
+  return text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+}
+
+export function GatewaySection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+  const allowlist = draft.draft!.gateway.relay_cache_allowlist
+  const [text, setText] = useState(() => allowlist.join('\n'))
+
+  // 草稿被外部重置时同步文本框, 自己打字产生的空行不算变化
+  if (JSON.stringify(splitLines(text)) !== JSON.stringify(allowlist)) {
+    setText(allowlist.join('\n'))
+  }
+
+  return (
+    <Field label={t('settings.relayCache')} hint={t('settings.relayCacheHint')}>
+      <textarea
+        className="min-h-32 rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none focus:border-series-1"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          draft.update((next) => { next.gateway.relay_cache_allowlist = splitLines(e.target.value) })
+        }}
+      />
+    </Field>
+  )
+}
