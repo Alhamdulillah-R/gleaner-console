@@ -248,6 +248,9 @@ export function PlacementSection({ draft }: SectionProps) {
       <Field label={t('settings.benchmarkMinutes')} hint={t('settings.benchmarkMinutesHint')}>
         <NumberInput value={placement.benchmark_minutes} min={1} onChange={(value) => draft.update((next) => { next.placement.benchmark_minutes = value ?? 1 })} />
       </Field>
+      <Field label={t('settings.reservedMemory')} hint={t('settings.reservedMemoryHint')}>
+        <NumberInput value={placement.reserved_memory_gib} min={0} step={0.1} onChange={(value) => draft.update((next) => { next.placement.reserved_memory_gib = value ?? 0 })} />
+      </Field>
     </div>
   )
 }
@@ -294,8 +297,11 @@ export function WorkloadsSection({ draft }: SectionProps) {
               <Field label={t('settings.healthInterval')}>
                 <NumberInput value={workload.health_check.interval_seconds} min={1} onChange={(value) => set((target) => { target.health_check.interval_seconds = value ?? 1 })} />
               </Field>
-              <Field label={t('settings.concurrencyPerCore')}>
-                <NumberInput value={workload.concurrency_per_core} min={1} onChange={(value) => set((target) => { target.concurrency_per_core = value ?? 1 })} />
+              <Field label={t('settings.cpuPerSlot')} hint={t('settings.cpuPerSlotHint')}>
+                <NumberInput value={workload.cpu_per_slot} min={0.1} step={0.1} onChange={(value) => set((target) => { target.cpu_per_slot = value ?? 1 })} />
+              </Field>
+              <Field label={t('settings.memoryPerSlot')}>
+                <NumberInput value={workload.memory_gib_per_slot} min={0.1} step={0.1} onChange={(value) => set((target) => { target.memory_gib_per_slot = value ?? 0.5 })} />
               </Field>
               <Field label={t('settings.targetConcurrency')}>
                 <NumberInput value={workload.target_concurrency} min={0} onChange={(value) => set((target) => { target.target_concurrency = value ?? 0 })} />
@@ -340,7 +346,8 @@ export function WorkloadsSection({ draft }: SectionProps) {
               version: '',
               port: 8080,
               health_check: { path: '/healthz', interval_seconds: 5 },
-              concurrency_per_core: 1,
+              cpu_per_slot: 1,
+              memory_gib_per_slot: 0.5,
               target_concurrency: 0,
               sla_p95_ms: 1000,
               replica_b_peak_share: 0.5,

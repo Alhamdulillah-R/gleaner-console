@@ -52,7 +52,14 @@ export function WorkloadsPage() {
                         <tr key={replica.replica}>
                           <td className="font-semibold">{replica.replica}</td>
                           <td>{replica.region ?? '—'}</td>
-                          <td>{replica.instance_type ?? '—'}</td>
+                          <td>
+                            {replica.machines.length === 0 ? '—' : replica.machines.map((machine) => (
+                              <div key={machine.instance_type} className="whitespace-nowrap">
+                                {machine.count} × <span className="font-mono text-xs">{machine.instance_type}</span>
+                                <span className="ml-1 text-xs text-ink-muted">{t('workloads.slotsEach', { count: machine.slots })}</span>
+                              </div>
+                            ))}
+                          </td>
                           <td>{formatNumber(replica.instances)}</td>
                           <td>{formatNumber(replica.concurrency)}</td>
                           <td>

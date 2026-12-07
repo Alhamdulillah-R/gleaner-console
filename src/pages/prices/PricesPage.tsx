@@ -11,6 +11,7 @@ import { FamilyBadge, InterruptionBadge } from '../../components/status'
 import { Badge, Button, Card, Empty, Field, Loaded, NumberInput, PageHeader, Select, Stat, Table } from '../../components/ui'
 import { formatMoney, formatNumber, formatPercent, formatTime } from '../../lib/format'
 import { SaveReview, useSettingsDraft } from '../settings/draft'
+import { SizingPanel } from './SizingPanel'
 
 type PeriodMonths = (typeof periodValues)[number]
 type RegionPrice = Schemas['RegionPrice']
@@ -143,6 +144,7 @@ export function PricesPage() {
               <span className="text-[13px] font-medium text-ink-secondary">{t('common.region')}</span>
               <span className="text-xs text-ink-muted">{selectedRegions.length === 0 ? t('prices.settingsRegions') : t('prices.pickedRegions', { count: selectedRegions.length })}</span>
               {selectedRegions.length > 0 && <button type="button" className="text-xs text-accent-strong hover:underline" onClick={() => setParam('regions', null)}>{t('prices.resetRegions')}</button>}
+              {selectedRegions.length < driverRegions.length && <button type="button" className="text-xs text-accent-strong hover:underline" onClick={() => setParam('regions', driverRegions.join(','))}>{t('prices.allRegions')}</button>}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {driverRegions.map((region) => {
@@ -230,6 +232,8 @@ export function PricesPage() {
           </div>
         </div>
       </Card>
+
+      <SizingPanel driver={driver} regions={selectedRegions} workloads={draft.base?.workloads ?? []} />
 
       <Loaded query={comparison}>
         {(data) => {

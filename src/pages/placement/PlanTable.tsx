@@ -27,6 +27,7 @@ export function PlanTable({ plan }: { plan: Schemas['Plan'] }) {
               <th>{t('workloads.replica')}</th>
               <th>{t('common.region')}</th>
               <th>{t('instances.type')}</th>
+              <th>{t('placement.slotsEach')}</th>
               <th>{t('placement.current')}</th>
               <th>{t('placement.desired')}</th>
               <th>{t('placement.costPerHour')}</th>
@@ -41,6 +42,7 @@ export function PlanTable({ plan }: { plan: Schemas['Plan'] }) {
                   <td className="font-semibold">{item.replica}</td>
                   <td>{item.driver}/{item.region}</td>
                   <td>{item.instance_type}</td>
+                  <td>{item.slots}</td>
                   <td>{item.current_count}</td>
                   <td>
                     {item.desired_count}

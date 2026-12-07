@@ -200,6 +200,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/placement/sizing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cheapest machines for a number of slots in each chosen region
+         * @description Runs the configured optimizer on every region in the request, enabled or not, with
+         *     the offerings the `machines` policy (or the one in the request) allows. Each region
+         *     gets at least two instances of at most two instance types. Prices are read in the
+         *     background like the price comparison: poll while `refreshing` is true.
+         */
+        post: operations["sizeMachines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -713,7 +736,13 @@ export interface components {
                 /** @enum {string} */
                 replica: "A" | "B";
                 region?: string | null;
-                instance_type?: string | null;
+                /** @description What the plan runs for this replica, at most two instance types. */
+                machines: {
+                    instance_type: string;
+                    count: number;
+                    /** @description Concurrency one instance takes. */
+                    slots: number;
+                }[];
                 instances: number;
                 concurrency: number;
                 traffic_share: number;
@@ -759,6 +788,8 @@ export interface components {
                 instance_type: string;
                 current_count: number;
                 desired_count: number;
+                /** @description Concurrency one instance takes; 0 for groups outside the plan. */
+                slots: number;
                 cost_per_hour: number;
             }[];
         };
@@ -964,6 +995,8 @@ export interface components {
             stability_weight: number;
             /** @description How long a new (region, instance type) runs before it gets real traffic. */
             benchmark_minutes: number;
+            /** @description Memory each worker keeps for the system. One vCPU is always kept too. */
+            reserved_memory_gib: number;
         };
         /**
          * @description Which spot offerings the brain may launch workers on. A zone's offering must pass
@@ -1010,7 +1043,15 @@ export interface components {
                 path: string;
                 interval_seconds: number;
             };
-            concurrency_per_core: number;
+            /** @description vCPUs one slot (one concurrent request, one worker thread) needs, such as 0.8. */
+            cpu_per_slot: number;
+            /** @description Memory one slot needs, such as 0.6. */
+            memory_gib_per_slot: number;
+            /**
+             * @description Slots to run. A worker takes min((vCPUs - 1) / cpu_per_slot, (memory -
+             *     placement.reserved_memory_gib) / memory_gib_per_slot) slots, rounded down. The plan
+             *     uses at least two workers per replica and at most two instance types.
+             */
             target_concurrency: number;
             sla_p95_ms: number;
             /** @description Share of peak concurrency replica B must carry alone while A recovers. */
@@ -1167,6 +1208,53 @@ export interface components {
             /** @description Gateway price, only when `gateway_instance_type` was given and the quote succeeded. */
             gateway: components["schemas"]["GatewayQuote"] | null;
             gateway_error: string;
+        };
+        SizingRequest: {
+            driver: string;
+            /** @description Regions to size in; empty means the driver's regions in the settings. */
+            regions: string[];
+            cpu_per_slot: number;
+            memory_gib_per_slot: number;
+            slots: number;
+            /** @description Most instances in one region. */
+            max_instances: number;
+            /** @description Policy to size with; null uses the settings. */
+            machines: components["schemas"]["MachinePolicy"] | null;
+        };
+        Sizing: {
+            driver: string;
+            /** @description Catalogs are being read or prices are still queued; poll again in a few seconds. */
+            refreshing: boolean;
+            pending_prices: number;
+            /** @description Feasible regions first, cheapest first. */
+            regions: components["schemas"]["RegionSizing"][];
+        };
+        RegionSizing: {
+            region: string;
+            feasible: boolean;
+            /** @description Why the slots do not fit, empty when they do. */
+            reason: string;
+            machines: components["schemas"]["SizedMachine"][];
+            /** @description Slots the machines take, at least the requested number when feasible. */
+            slots: number;
+            cost_per_hour: number;
+            /** @description cost_per_hour divided by the requested slots. */
+            cost_per_slot_hour: number;
+            currency: string;
+            /** @description Why the region's catalog could not be read, empty when it could. */
+            error: string;
+        };
+        SizedMachine: components["schemas"]["MachineClass"] & {
+            instance_type: string;
+            zone: string;
+            cpu: number;
+            memory_gib: number;
+            count: number;
+            /** @description Slots one instance takes. */
+            slots: number;
+            /** @description Spot price of one instance. */
+            price_per_hour: number;
+            interruption_rate: number | null;
         };
         PriceComparison: {
             driver: string;
@@ -1472,6 +1560,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    sizeMachines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SizingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sizing"];
                 };
             };
             "4XX": components["responses"]["Error"];
