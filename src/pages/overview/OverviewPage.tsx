@@ -131,7 +131,7 @@ export function OverviewPage() {
 
       <Card title={t('overview.capacityChart')} className="mt-4">
         <Loaded query={capacity}>
-          {(metric) => <MetricChart metric={metric} format={(value) => formatNumber(value)} />}
+          {(metric) => <MetricChart metric={metric} integer format={(value) => formatNumber(value)} />}
         </Loaded>
       </Card>
     </div>

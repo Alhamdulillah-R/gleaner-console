@@ -61,11 +61,11 @@ export function InstanceTable({ items }: { items: Instance[] }) {
             const active = instance.state !== 'terminated'
             return (
               <tr key={instance.id}>
-                <td className="font-mono text-xs">
+                <td className="whitespace-nowrap font-mono text-xs">
                   {instance.id}
                   {instance.private_ip && <div className="text-ink-muted">{instance.private_ip}</div>}
                 </td>
-                <td>{instance.zone}</td>
+                <td className="whitespace-nowrap">{instance.zone}</td>
                 <td className="whitespace-nowrap">
                   {instance.instance_type}
                   <div className="text-xs text-ink-muted">{instance.cpu}C {formatNumber(instance.memory_gib, 0)}G {instance.arch}</div>
@@ -76,12 +76,12 @@ export function InstanceTable({ items }: { items: Instance[] }) {
                   {instance.reclaim_notice_at && <div className="mt-1 text-xs text-status-critical">{t('instances.reclaimNotice')}</div>}
                   {instance.termination_reason && <div className="mt-1 text-xs text-ink-muted">{t(`enum.terminationReason.${instance.termination_reason}`, { defaultValue: instance.termination_reason })}</div>}
                 </td>
-                <td>{instance.workload ?? '—'}{instance.replica && <span className="text-ink-muted"> · {instance.replica}</span>}</td>
+                <td className="whitespace-nowrap">{instance.workload ?? '—'}{instance.replica && <span className="text-ink-muted"> · {instance.replica}</span>}</td>
                 <td>
                   {instance.workload_version ?? '—'}
                   {instance.image_version && <div className="text-xs text-ink-muted">{t('instances.image', { version: instance.image_version })}</div>}
                 </td>
-                <td title={formatTime(instance.launched_at)}>{active ? formatSince(instance.launched_at, now) : formatTime(instance.terminated_at)}</td>
+                <td className="whitespace-nowrap" title={formatTime(instance.launched_at)}>{active ? formatSince(instance.launched_at, now) : formatTime(instance.terminated_at)}</td>
                 <td>{formatNumber(instance.throughput_per_s, 1)}</td>
                 <td>{formatNumber(instance.p95_ms)}</td>
                 <td className="whitespace-nowrap text-right">

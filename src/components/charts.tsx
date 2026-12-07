@@ -22,7 +22,7 @@ function seriesName(labels: Record<string, string>, fallbackName: string): strin
 /**
  * 画 /metrics 返回的时间序列, 每组一条线。
  */
-export function MetricChart({ metric, height = 220, format }: { metric: MetricData; height?: number; format: (value: number) => string }) {
+export function MetricChart({ metric, height = 220, format, integer = false }: { metric: MetricData; height?: number; format: (value: number) => string; integer?: boolean }) {
   const { t } = useTranslation()
 
   // 分类色只有 8 个, 超出的组不画, 在图下注明
@@ -64,7 +64,7 @@ export function MetricChart({ metric, height = 220, format }: { metric: MetricDa
         <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={gridLine} vertical={false} />
           <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} scale="time" tickFormatter={tickTime} tick={axisTick} stroke={baseLine} />
-          <YAxis tick={axisTick} stroke={baseLine} width={56} tickFormatter={(value: number) => format(value)} />
+          <YAxis tick={axisTick} stroke={baseLine} width={56} tickFormatter={(value: number) => format(value)} allowDecimals={!integer} />
           <Tooltip
             labelFormatter={(time) => new Date(Number(time) * 1000).toLocaleString(undefined, { hour12: false })}
             formatter={(value) => (typeof value === 'number' ? format(value) : '—')}
