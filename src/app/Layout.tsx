@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Activity, Coins, Cpu, Layers, LayoutGrid, Map, Menu, Network, ShieldAlert, SlidersHorizontal, X } from 'lucide-react'
 import { setLanguage } from '../i18n'
@@ -28,6 +28,7 @@ export function Layout() {
   const stream = useStreamStatus()
   const [menuOpen, setMenuOpen] = useState(false)
   const [controlOpen, setControlOpen] = useState(false)
+  const location = useLocation()
 
   const streamTone = { open: 'good', connecting: 'warning', closed: 'critical' } as const
 
@@ -35,7 +36,7 @@ export function Layout() {
     <div className="flex min-h-full">
       <LiveSync />
 
-      <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-canvas md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:border-r md:border-line`}>
+      <aside className={`${menuOpen ? 'slide-in fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-canvas md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:border-r md:border-line`}>
         <div className="flex items-center justify-between px-5 pt-6 pb-5">
           <div className="flex items-center gap-2.5">
             <Mark className="h-7 w-7" />
@@ -74,7 +75,7 @@ export function Layout() {
           <Button variant="ghost" className="px-2 md:hidden" onClick={() => setMenuOpen(true)} aria-label={t('common.menu')}>
             <Menu size={18} />
           </Button>
-          <Badge tone={streamTone[stream]}>{t(`stream.${stream}`)}</Badge>
+          <Badge tone={streamTone[stream]} live={stream === 'open'}>{t(`stream.${stream}`)}</Badge>
           <div className="ml-auto flex items-center gap-1.5">
             <Button variant="ghost" onClick={() => setLanguage(i18n.language === 'zh' ? 'en' : 'zh')}>
               {i18n.language === 'zh' ? 'EN' : '中文'}
@@ -90,7 +91,9 @@ export function Layout() {
         <PauseBanner />
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          <Outlet />
+          <div key={location.pathname} className="page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
 

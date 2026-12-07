@@ -39,7 +39,7 @@ export function ConnectPage() {
     <div className="flex min-h-full flex-col items-center justify-center p-4">
       <div className="mb-8 flex flex-col items-center text-center">
         <Mark className="h-12 w-12" />
-        <h1 className="mt-5 font-serif text-[32px] font-medium tracking-[-0.01em]">{t('connect.title')}</h1>
+        <h1 className="mt-5 font-serif text-[34px] font-medium tracking-[0.18em]">GLEANER</h1>
         <p className="mt-1 max-w-sm text-sm text-ink-muted">{t('connect.subtitle')}</p>
       </div>
 

@@ -42,20 +42,37 @@ export function Card({ title, actions, children, className = '' }: { title?: Rea
 /**
  * 状态徽标: 色点加文字, 颜色不单独表达含义。
  */
-export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function Badge({ tone, live = false, children }: { tone: Tone; live?: boolean; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink-secondary ring-1 ring-line ring-inset">
-      <span className={`h-1.5 w-1.5 rounded-full ${toneDot[tone]}`} />
+      <span className="relative flex h-1.5 w-1.5">
+        {live && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${toneDot[tone]}`} />}
+        <span className={`relative h-1.5 w-1.5 rounded-full ${toneDot[tone]}`} />
+      </span>
       {children}
     </span>
   )
 }
 
+/**
+ * 值每变一次计数加一, 首次渲染为 0。
+ */
+export function useChangeCount(value: string): number {
+  const [state, setState] = useState({ value, count: 0 })
+  if (state.value !== value) {
+    setState({ value, count: state.count + 1 })
+  }
+  return state.count
+}
+
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+  const changes = useChangeCount(typeof value === 'string' ? value : '')
+
   return (
     <div className="min-w-0">
       <div className="text-[13px] text-ink-muted">{label}</div>
-      <div className="mt-2 truncate font-serif text-[32px] font-medium leading-none tracking-[-0.01em] text-ink tabular-nums">{value}</div>
+      {/* 数值变化时底色闪一下 */}
+      <div key={changes} className={`-mx-1 mt-1 rounded-md px-1 py-0.5 ${changes > 0 ? 'flash' : ''} truncate font-serif text-[32px] font-medium leading-none tracking-[-0.01em] text-ink tabular-nums`}>{value}</div>
       {hint && <div className="mt-2 text-xs text-ink-muted">{hint}</div>}
     </div>
   )

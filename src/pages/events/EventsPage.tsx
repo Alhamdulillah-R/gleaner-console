@@ -109,7 +109,7 @@ function Timeline() {
                 {items.map((event) => {
                   const recovery = event.type === 'recovery.completed' && typeof event.data === 'object' && 'recovery_seconds' in event.data ? event.data : null
                   return (
-                    <li key={event.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-start sm:gap-3">
+                    <li key={event.id} className="fresh-in flex flex-col gap-1 py-2 sm:flex-row sm:items-start sm:gap-3">
                       <span className="shrink-0 text-xs text-ink-muted tabular-nums sm:w-40 sm:pt-0.5">{formatTime(event.at)}</span>
                       <span className="shrink-0"><EnumBadge group="severity" value={event.severity} /></span>
                       <div className="min-w-0 text-sm">

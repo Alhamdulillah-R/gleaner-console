@@ -43,6 +43,92 @@ body {
   accent-color: var(--color-accent);
 }
 
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
+
+@keyframes flash {
+  from {
+    background-color: var(--color-accent-soft);
+  }
+}
+
+/* 页面切换时内容自上而下依次浮现 */
+.page-enter > * > * {
+  animation: rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.page-enter > * > *:nth-child(2) { animation-delay: 40ms; }
+.page-enter > * > *:nth-child(3) { animation-delay: 80ms; }
+.page-enter > * > *:nth-child(4) { animation-delay: 120ms; }
+.page-enter > * > *:nth-child(5) { animation-delay: 160ms; }
+.page-enter > * > *:nth-child(n + 6) { animation-delay: 200ms; }
+
+/* 新出现的表格行和事件淡入 */
+tbody > tr,
+.fresh-in {
+  animation: fade 0.5s ease both;
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.flash {
+  animation: flash 1.2s ease-out;
+}
+
+dialog[open] {
+  animation: pop 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+dialog[open]::backdrop {
+  animation: fade 0.2s ease;
+}
+
+.slide-in {
+  animation: slide-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  dialog[open],
+  dialog[open]::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 ::selection {
   background: var(--color-accent-soft);
 }

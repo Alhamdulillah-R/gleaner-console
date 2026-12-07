@@ -38,8 +38,7 @@ export const en = {
     closed: 'Disconnected',
   },
   connect: {
-    title: 'Connect to brain',
-    subtitle: 'Gleaner console talks to one brain at a time.',
+    subtitle: 'Connect to a brain to manage your spot fleet.',
     brain: 'Brain address',
     brainHint: 'Base address of gleaner brain, without /api/v1.',
     token: 'Admin token',

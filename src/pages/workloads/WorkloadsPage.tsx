@@ -58,7 +58,7 @@ export function WorkloadsPage() {
                           <td>
                             <div className="flex items-center gap-2">
                               <div className="h-2 w-24 overflow-hidden rounded-full bg-plane">
-                                <div className="h-full rounded-full bg-series-1" style={{ width: `${replica.traffic_share * 100}%` }} />
+                                <div className="grow-x h-full rounded-full bg-series-1" style={{ width: `${replica.traffic_share * 100}%` }} />
                               </div>
                               {formatPercent(replica.traffic_share)}
                             </div>

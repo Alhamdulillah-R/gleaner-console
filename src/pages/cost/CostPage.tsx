@@ -136,7 +136,7 @@ export function CostPage() {
                               <span className="w-24 shrink-0">{formatMoney(row.amount, report.currency)}</span>
                               {groupBy !== 'day' && (
                                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-plane">
-                                  <div className="h-full rounded-full bg-series-1" style={{ width: `${max > 0 ? (row.amount / max) * 100 : 0}%` }} />
+                                  <div className="grow-x h-full rounded-full bg-series-1" style={{ width: `${max > 0 ? (row.amount / max) * 100 : 0}%` }} />
                                 </div>
                               )}
                             </div>

@@ -92,7 +92,7 @@ export function OverviewPage() {
                       />
                       {ratio !== null && (
                         <div className="mt-2 h-1 overflow-hidden rounded-full bg-plane">
-                          <div className={`h-full rounded-full ${ratio >= 0.9 ? 'bg-status-critical' : 'bg-accent'}`} style={{ width: `${Math.max(ratio * 100, 2)}%` }} />
+                          <div className={`grow-x h-full rounded-full ${ratio >= 0.9 ? 'bg-status-critical' : 'bg-accent'}`} style={{ width: `${Math.max(ratio * 100, 2)}%` }} />
                         </div>
                       )}
                     </div>
@@ -117,7 +117,7 @@ export function OverviewPage() {
                             </span>
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-plane">
-                            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+                            <div className="grow-x h-full rounded-full bg-accent" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
                           </div>
                         </div>
                       )

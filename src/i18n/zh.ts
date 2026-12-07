@@ -40,8 +40,7 @@ export const zh: Messages = {
     closed: '已断开',
   },
   connect: {
-    title: '连接 brain',
-    subtitle: '控制台一次连接一个 brain。',
+    subtitle: '连接 brain，管理你的 spot 机群。',
     brain: 'brain 地址',
     brainHint: 'gleaner brain 的地址，不带 /api/v1。',
     token: '管理员 token',

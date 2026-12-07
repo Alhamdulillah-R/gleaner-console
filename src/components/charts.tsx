@@ -93,7 +93,7 @@ export function MetricChart({ metric, height = 220, format, integer = false }: {
               dot={false}
               activeDot={{ r: 4, stroke: surface, strokeWidth: 2 }}
               connectNulls={false}
-              isAnimationActive={false}
+              animationDuration={700}
             />
           ))}
         </LineChart>
@@ -126,7 +126,7 @@ export function SimpleBarChart({ rows, name, height = 220, format, integer = fal
         <XAxis dataKey="label" tick={axisTick} stroke={baseLine} interval="preserveStartEnd" />
         <YAxis tick={axisTick} stroke={baseLine} width={56} tickFormatter={(value: number) => format(value)} allowDecimals={!integer} />
         <Tooltip {...tooltipStyle} formatter={(value) => (typeof value === 'number' ? format(value) : '—')} cursor={{ fill: gridLine, opacity: 0.5 }} />
-        <Bar dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+        <Bar dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={36} animationDuration={600} />
       </BarChart>
     </ResponsiveContainer>
   )
