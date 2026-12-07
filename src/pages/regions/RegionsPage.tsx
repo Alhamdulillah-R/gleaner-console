@@ -7,6 +7,10 @@ import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
 import { Badge, Button, Card, Empty, ErrorNote, Loaded, PageHeader, TypeToConfirm, useNow } from '../../components/ui'
 import { formatSince, formatTime } from '../../lib/format'
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' })
+}
 import { NewRegion } from './NewRegion'
 
 type RegionStatus = Schemas['RegionStatus']
@@ -134,6 +138,7 @@ function RegionCard({ region }: { region: RegionStatus }) {
                     </span>
                   ))}
                   {step.key === 'gateway' && (gateway === null ? t('regions.gatewayPending') : (
+                    <span className="flex flex-col gap-1">
                     <span>
                       <Link className="font-mono text-accent-strong hover:underline" to={`/gateways/${encodeURIComponent(gateway.id)}`}>{gateway.id}</Link>
                       {' · '}<span className="font-mono">{gateway.public_ip || gateway.private_ip}</span>
@@ -141,6 +146,15 @@ function RegionCard({ region }: { region: RegionStatus }) {
                       {gateway.enrolled_at === null
                         ? t('regions.gatewayWaiting', { duration: formatSince(gateway.launched_at, now) })
                         : <span title={formatTime(gateway.enrolled_at)}>{t('regions.gatewayEnrolled', { duration: formatSince(gateway.enrolled_at, now) })}</span>}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {gateway.expires_at !== null && (
+                        gateway.auto_renew
+                          ? <Badge tone="muted">{t('regions.renews', { time: formatDate(gateway.expires_at) })}</Badge>
+                          : <Badge tone="warning">{t('regions.releases', { time: formatDate(gateway.expires_at) })}</Badge>
+                      )}
+                      {!gateway.up_to_date && <Badge tone="warning" live>{t('regions.updating')}</Badge>}
+                    </span>
                     </span>
                   ))}
                 </div>

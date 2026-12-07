@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
+import { regionGatewayPeriod_monthsValues } from '../../api/schema'
 import { useApi } from '../../app/session'
 import { Button, Empty, ErrorNote, Field, Input, Loaded, NumberInput, Select, Table, Textarea } from '../../components/ui'
 import { formatMoney, formatNumber } from '../../lib/format'
@@ -184,6 +185,7 @@ function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index:
   const api = useApi()
   const region = draft.draft!.regions[index]
   const managed = region.gateway.mode === 'managed'
+  const wasManaged = (draft.base?.regions ?? []).some((item) => item.driver === region.driver && item.region === region.region && item.gateway.mode === 'managed')
 
   const offerings = useQuery({
     queryKey: ['offerings', region.driver, region.region],
@@ -225,7 +227,15 @@ function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index:
             />
             Mbps
           </div>
+          <Select
+            value={region.gateway.period_months ?? ''}
+            onChange={(e) => draft.update((next) => { next.regions[index].gateway.period_months = Number(e.target.value) as (typeof regionGatewayPeriod_monthsValues)[number] })}
+          >
+            <option value="" disabled>{t('regions.pickPeriod')}</option>
+            {regionGatewayPeriod_monthsValues.map((months) => <option key={months} value={months}>{t('regions.months', { count: months })}</option>)}
+          </Select>
           {offerings.error && <ErrorNote error={offerings.error} />}
+          {!wasManaged && <span className="max-w-56 text-xs text-ink-secondary">{t('regions.chargeWarning')}</span>}
         </>
       )}
     </div>
