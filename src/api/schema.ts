@@ -1045,7 +1045,21 @@ export interface components {
             /** @description The driver creates networks and images, so its regions can use a managed gateway. */
             managed_regions: boolean;
         };
-        Offering: {
+        /** @description Family and level of an instance type, to keep shared-core economy types apart from dedicated ones. */
+        MachineClass: {
+            /** @description Instance family, such as `ecs.u1`. */
+            family: string;
+            /**
+             * @description `entry`: entry level, such as shared-core economy types. `enterprise`: dedicated
+             *     performance. `credit_entry`: burstable, CPU above the baseline costs credits.
+             *     Null when the cloud gives no level.
+             * @enum {string|null}
+             */
+            family_level: "entry" | "enterprise" | "credit_entry" | null;
+            /** @description Baseline CPU of a burstable type in percent; null for other levels. */
+            baseline_cpu_percent: number | null;
+        };
+        Offering: components["schemas"]["MachineClass"] & {
             region: string;
             zone: string;
             instance_type: string;
@@ -1080,7 +1094,7 @@ export interface components {
             as_of: string;
         };
         /** @description The cheapest zone of one instance type in a region. */
-        OfferingPrice: {
+        OfferingPrice: components["schemas"]["MachineClass"] & {
             instance_type: string;
             zone: string;
             cpu: number;
@@ -1896,6 +1910,8 @@ export interface operations {
                 instance_types?: string;
                 min_cpu?: number;
                 arch?: "amd64" | "arm64";
+                /** @description Comma-separated levels to keep, of `entry`, `enterprise` and `credit_entry`. Types whose level is unknown are dropped when this is given. */
+                family_levels?: string;
                 /** @description Quote a managed gateway of this type in every region that has prices. */
                 gateway_instance_type?: string;
                 /** @description Required with `gateway_instance_type`. */

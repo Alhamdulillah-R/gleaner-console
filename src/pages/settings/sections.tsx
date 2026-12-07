@@ -285,7 +285,7 @@ function OfferingPicker({ draft, index }: SectionProps & { index: number }) {
                   />
                   <span className="font-mono">{offering.instance_type}</span>
                   <span className="text-xs text-ink-muted">
-                    {offering.cpu}C {formatNumber(offering.memory_gib)}G {offering.arch} · {formatMoney(offering.price_per_hour, offering.currency, 4)}/h
+                    {offering.cpu}C {formatNumber(offering.memory_gib)}G {offering.arch} · {t(`enum.familyLevel.${offering.family_level ?? 'unknown'}`)} · {formatMoney(offering.price_per_hour, offering.currency, 4)}/h
                   </span>
                 </label>
               ))}

@@ -6,7 +6,7 @@ import { LoaderCircle } from 'lucide-react'
 import { unwrap, type Schemas } from '../../api/client'
 import { pathsDriversDriverPriceComparisonGetParametersQueryGateway_period_monthsValues as periodValues } from '../../api/schema'
 import { useApi } from '../../app/session'
-import { InterruptionBadge } from '../../components/status'
+import { FamilyBadge, familyLevels, InterruptionBadge } from '../../components/status'
 import { Badge, Card, Empty, Field, Loaded, NumberInput, PageHeader, Select, Stat, Table } from '../../components/ui'
 import { formatMoney, formatNumber, formatTime } from '../../lib/format'
 
@@ -37,11 +37,14 @@ export function PricesPage() {
   const driver = params.get('driver') ?? drivers.data?.items[0]?.name ?? ''
   const arch = params.get('arch') ?? ''
   const minCpu = params.get('min_cpu') ?? ''
+  // 默认只比企业级, all 表示不按级别筛
+  const levels = params.get('levels') ?? 'enterprise'
 
   const withGateway = gatewayType !== '' && (gatewayBandwidth ?? 0) >= 1
   const query = {
     arch: arch === '' ? undefined : arch as 'amd64' | 'arm64',
     min_cpu: minCpu === '' ? undefined : Number(minCpu),
+    family_levels: levels === 'all' ? undefined : levels,
     gateway_instance_type: withGateway ? gatewayType : undefined,
     gateway_period_months: withGateway ? gatewayPeriod : undefined,
     gateway_bandwidth_mbps: withGateway ? gatewayBandwidth ?? undefined : undefined,
@@ -91,6 +94,12 @@ export function PricesPage() {
               </Select>
             </Field>
           )}
+          <Field label={t('prices.level')}>
+            <Select value={levels} onChange={(e) => setParam('levels', e.target.value === 'enterprise' ? '' : e.target.value)}>
+              {familyLevels.map((level) => <option key={level} value={level}>{t(`enum.familyLevel.${level}`)}</option>)}
+              <option value="all">{t('prices.allLevels')}</option>
+            </Select>
+          </Field>
           <Field label={t('prices.arch')}>
             <Select value={arch} onChange={(e) => setParam('arch', e.target.value)}>
               <option value="">{t('common.all')}</option>
@@ -109,7 +118,7 @@ export function PricesPage() {
             <Select value={gatewayType} onChange={(e) => setGatewayType(e.target.value)}>
               <option value="">{t('prices.noGateway')}</option>
               {gatewayTypes.map((offering) => (
-                <option key={offering.instance_type} value={offering.instance_type}>{offering.instance_type} · {offering.cpu}C {formatNumber(offering.memory_gib)}G</option>
+                <option key={offering.instance_type} value={offering.instance_type}>{offering.instance_type} · {offering.cpu}C {formatNumber(offering.memory_gib)}G · {t(`enum.familyLevel.${offering.family_level ?? 'unknown'}`)}</option>
               ))}
             </Select>
           </Field>
@@ -167,9 +176,9 @@ export function PricesPage() {
                   <Stat
                     label={t('prices.saving', { count: workers ?? 0 })}
                     value={best && bestEnabled && best !== bestEnabled && workers !== null
-                      ? formatMoney((bestEnabled.cheapest!.price_per_hour - best.cheapest!.price_per_hour) * hoursPerMonth * workers, best.cheapest!.currency)
+                      ? formatMoney((bestEnabled.cheapest!.price_per_vcpu_hour - best.cheapest!.price_per_vcpu_hour) * best.cheapest!.cpu * hoursPerMonth * workers, best.cheapest!.currency)
                       : '—'}
-                    hint={t('prices.savingHint')}
+                    hint={best ? t('prices.savingHint', { count: workers ?? 0, type: best.cheapest!.instance_type }) : undefined}
                   />
                 </div>
               </section>
@@ -217,6 +226,7 @@ export function PricesPage() {
                                 <td className="whitespace-nowrap">
                                   <span className="font-mono text-xs">{cheapest.instance_type}</span>
                                   <div className="text-xs text-ink-muted">{cheapest.cpu}C {formatNumber(cheapest.memory_gib)}G · {cheapest.zone}</div>
+                                  <div className="mt-1"><FamilyBadge machine={cheapest} /></div>
                                 </td>
                                 <td>
                                   <div className="flex items-center gap-2">
@@ -254,6 +264,7 @@ export function PricesPage() {
                                       <span className="w-40 font-mono">{offering.instance_type}</span>
                                       <span className="w-24 text-ink-muted">{offering.cpu}C {formatNumber(offering.memory_gib)}G {offering.arch}</span>
                                       <span className="w-28 text-ink-muted">{offering.zone}</span>
+                                      <span className="w-40"><FamilyBadge machine={offering} /></span>
                                       <span className="w-28">{formatMoney(offering.price_per_vcpu_hour, offering.currency, 4)} / vCPU·h</span>
                                       <span className="w-28">{formatMoney(offering.price_per_gib_hour, offering.currency, 4)} / GiB·h</span>
                                       <span className="w-24">{formatMoney(offering.price_per_hour, offering.currency, 4)}/h</span>

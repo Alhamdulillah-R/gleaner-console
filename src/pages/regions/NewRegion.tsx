@@ -142,7 +142,7 @@ export function NewRegion() {
                   <option value="" disabled>{offerings.isPending ? t('common.loading') : t('regions.pickType')}</option>
                   {types.map((offering) => (
                     <option key={offering.instance_type} value={offering.instance_type}>
-                      {offering.instance_type} · {offering.cpu}C {formatNumber(offering.memory_gib)}G
+                      {offering.instance_type} · {offering.cpu}C {formatNumber(offering.memory_gib)}G · {t(`enum.familyLevel.${offering.family_level ?? 'unknown'}`)}
                     </option>
                   ))}
                 </Select>

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import type { Schemas } from '../api/client'
 import { formatPercent } from '../lib/format'
 import { Badge, type Tone } from './ui'
 
@@ -46,4 +47,32 @@ export function InterruptionBadge({ rate }: { rate: number | null }) {
     tone = 'warning'
   }
   return <Badge tone={tone}>{formatPercent(rate, 1)}</Badge>
+}
+
+type MachineClass = Schemas['MachineClass']
+
+// 和契约 MachineClass.family_level 的取值一致
+export const familyLevels: NonNullable<MachineClass['family_level']>[] = ['enterprise', 'entry', 'credit_entry']
+
+/**
+ * 机型级别徽标: 规格族加级别, 突发型带基准 CPU。
+ */
+export function FamilyBadge({ machine }: { machine: MachineClass }) {
+  const { t } = useTranslation()
+  const tone: Record<string, Tone> = { enterprise: 'good', entry: 'muted', credit_entry: 'warning' }
+
+  let label = t('enum.familyLevel.unknown')
+  if (machine.family_level !== null) {
+    label = t(`enum.familyLevel.${machine.family_level}`)
+  }
+  if (machine.baseline_cpu_percent !== null) {
+    label += ` · ${t('prices.baseline', { percent: machine.baseline_cpu_percent })}`
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Badge tone={machine.family_level === null ? 'muted' : tone[machine.family_level]}>{label}</Badge>
+      <span className="font-mono text-xs text-ink-muted">{machine.family}</span>
+    </span>
+  )
 }
