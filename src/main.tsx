@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from './app/App'
 import { ApiError } from './api/client'
 import { SessionProvider } from './app/session'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/source-serif-4'
 import './i18n'
 import './index.css'
 

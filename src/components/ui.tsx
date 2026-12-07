@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 
@@ -9,14 +9,17 @@ const toneDot: Record<Tone, string> = {
   warning: 'bg-status-warning',
   serious: 'bg-status-serious',
   critical: 'bg-status-critical',
-  neutral: 'bg-series-1',
+  neutral: 'bg-series-2',
   muted: 'bg-ink-muted',
 }
 
-export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-semibold text-ink">{title}</h1>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="font-serif text-[28px] font-medium leading-tight tracking-[-0.01em] text-ink">{title}</h1>
+        {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
+      </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
@@ -24,10 +27,10 @@ export function PageHeader({ title, actions }: { title: string; actions?: ReactN
 
 export function Card({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-lg border border-line bg-surface p-4 ${className}`}>
+    <section className={`rounded-xl border border-line bg-surface p-5 ${className}`}>
       {(title || actions) && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="text-sm font-semibold text-ink">{title}</h2>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {title && <h2 className="font-serif text-[17px] font-medium text-ink">{title}</h2>}
           {actions}
         </div>
       )}
@@ -41,8 +44,8 @@ export function Card({ title, actions, children, className = '' }: { title?: Rea
  */
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-xs text-ink-secondary">
-      <span className={`h-2 w-2 rounded-full ${toneDot[tone]}`} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink-secondary ring-1 ring-line ring-inset">
+      <span className={`h-1.5 w-1.5 rounded-full ${toneDot[tone]}`} />
       {children}
     </span>
   )
@@ -51,44 +54,91 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs text-ink-muted">{label}</div>
-      <div className="mt-1 truncate text-2xl font-semibold text-ink">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-ink-secondary">{hint}</div>}
+      <div className="text-[13px] text-ink-muted">{label}</div>
+      <div className="mt-2 truncate font-serif text-[32px] font-medium leading-none tracking-[-0.01em] text-ink tabular-nums">{value}</div>
+      {hint && <div className="mt-2 text-xs text-ink-muted">{hint}</div>}
     </div>
   )
 }
 
 export function Button({ variant = 'default', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'danger' | 'ghost' }) {
   const styles = {
-    default: 'border border-line bg-surface text-ink hover:bg-plane',
-    primary: 'bg-series-1 text-white hover:brightness-110',
-    danger: 'bg-status-critical text-white hover:brightness-110',
-    ghost: 'text-ink-secondary hover:bg-plane',
+    default: 'border border-line-strong bg-surface text-ink hover:bg-canvas',
+    primary: 'bg-accent text-white hover:bg-accent-strong',
+    danger: 'bg-status-critical text-white hover:brightness-95',
+    ghost: 'text-ink-secondary hover:bg-plane hover:text-ink',
   }
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
       {...props}
     />
   )
 }
 
+const fieldStyle = 'rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-shadow focus:border-accent focus:ring-3 focus:ring-accent/15'
+
 export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-series-1 ${className}`} {...props} />
+  return <input className={`${fieldStyle} ${className}`} {...props} />
 }
 
 export function Select({ className = '', ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-series-1 ${className}`} {...props} />
+  return <select className={`${fieldStyle} ${className}`} {...props} />
+}
+
+export function Textarea({ className = '', ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea className={`${fieldStyle} ${className}`} {...props} />
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-ink-secondary">{label}</span>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-medium text-ink-secondary">{label}</span>
       {children}
       {hint && <span className="text-xs text-ink-muted">{hint}</span>}
     </label>
+  )
+}
+
+/**
+ * 分段切换, 页面内的视图和设置分区都用它。
+ */
+export function Tabs<T extends string>({ items, value, onChange }: { items: { key: T; label: string }[]; value: T; onChange: (key: T) => void }) {
+  return (
+    <div className="mb-5 overflow-x-auto">
+      <div className="inline-flex gap-0.5 rounded-xl bg-plane p-1">
+        {items.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onChange(item.key)}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors ${item.key === value ? 'bg-surface font-medium text-ink shadow-[0_1px_2px_rgba(20,20,19,0.08)]' : 'text-ink-secondary hover:text-ink'}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Gleaner 的标: 一株麦穗。
+ */
+export function Mark({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#c96442" />
+      <path d="M16 26V9" stroke="#faf9f5" strokeWidth="1.8" strokeLinecap="round" />
+      <g fill="#faf9f5">
+        <ellipse cx="16" cy="7.5" rx="1.9" ry="3" />
+        <ellipse cx="12.6" cy="12" rx="1.7" ry="3" transform="rotate(-35 12.6 12)" />
+        <ellipse cx="19.4" cy="12" rx="1.7" ry="3" transform="rotate(35 19.4 12)" />
+        <ellipse cx="12.6" cy="17" rx="1.7" ry="3" transform="rotate(-35 12.6 17)" />
+        <ellipse cx="19.4" cy="17" rx="1.7" ry="3" transform="rotate(35 19.4 17)" />
+      </g>
+    </svg>
   )
 }
 
@@ -124,7 +174,7 @@ export function NumberInput({ value, onChange, nullable = false, step, min, clas
 export function Table({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm tabular-nums [&_td]:border-t [&_td]:border-line [&_td]:px-2 [&_td]:py-2 [&_th]:px-2 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-ink-muted">
+      <table className="w-full border-collapse text-sm tabular-nums [&_td]:border-t [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_th]:px-3 [&_th]:pb-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-ink-muted [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-canvas/60">
         {children}
       </table>
     </div>
@@ -132,7 +182,7 @@ export function Table({ children }: { children: ReactNode }) {
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="py-6 text-center text-sm text-ink-muted">{children}</div>
+  return <div className="py-10 text-center text-sm text-ink-muted">{children}</div>
 }
 
 export function ErrorNote({ error }: { error: unknown }) {
@@ -144,7 +194,7 @@ export function ErrorNote({ error }: { error: unknown }) {
     text = error.message
   }
   return (
-    <div className="rounded-md border border-status-critical/40 bg-status-critical/5 px-3 py-2 text-sm text-ink">
+    <div className="rounded-lg border border-status-critical/30 bg-status-critical/5 px-3 py-2 text-sm text-ink">
       <Badge tone="critical">{t('common.error')}</Badge> <span className="ml-1 break-all">{text}</span>
     </div>
   )
@@ -159,7 +209,7 @@ export function Loaded<T>({ query, children }: { query: { data: T | undefined; e
     return <ErrorNote error={query.error} />
   }
   if (query.isPending || query.data === undefined) {
-    return <div className="py-6 text-center text-sm text-ink-muted">{t('common.loading')}</div>
+    return <div className="py-10 text-center text-sm text-ink-muted">{t('common.loading')}</div>
   }
   return <>{children(query.data)}</>
 }
@@ -184,11 +234,11 @@ export function Dialog({ open, title, onClose, children, wide = false }: { open:
     <dialog
       ref={ref}
       onClose={onClose}
-      className={`m-auto w-[calc(100%-2rem)] rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/40 ${wide ? 'max-w-4xl' : 'max-w-md'}`}
+      className={`m-auto w-[calc(100%-2rem)] rounded-2xl border border-line bg-surface p-0 text-ink shadow-[0_24px_48px_-12px_rgba(20,20,19,0.25)] backdrop:bg-ink/30 backdrop:backdrop-blur-[2px] ${wide ? 'max-w-4xl' : 'max-w-md'}`}
     >
       {open && (
-        <div className="p-5">
-          <h2 className="mb-4 text-base font-semibold">{title}</h2>
+        <div className="p-6">
+          <h2 className="mb-4 font-serif text-xl font-medium">{title}</h2>
           {children}
         </div>
       )}

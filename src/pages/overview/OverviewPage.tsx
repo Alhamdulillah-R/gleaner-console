@@ -41,9 +41,13 @@ export function OverviewPage() {
     },
   })
 
+  const subtitle = overview.data
+    ? t('overview.subtitle', { ready: formatNumber(overview.data.instances.by_state.ready ?? 0), total: formatNumber(overview.data.instances.total) })
+    : undefined
+
   return (
     <div>
-      <PageHeader title={t('nav.overview')} />
+      <PageHeader title={t('nav.overview')} description={subtitle} />
       <Loaded query={overview}>
         {(data) => {
           const { spend } = data
@@ -51,10 +55,18 @@ export function OverviewPage() {
           const knownStates = instanceStateValues.filter((state) => state !== 'terminated')
           const extraStates = states.filter((state) => !(knownStates as string[]).includes(state))
 
+          const spendItems = [
+            { label: t('overview.spendNow'), value: `${formatMoney(spend.per_hour_now, spend.currency)}/h`, used: spend.per_hour_now, cap: spend.cap_per_hour },
+            { label: t('overview.spendToday'), value: formatMoney(spend.today, spend.currency), used: spend.today, cap: spend.cap_per_day },
+            { label: t('overview.spendMonth'), value: formatMoney(spend.this_month, spend.currency), used: null, cap: null },
+            { label: t('overview.projection'), value: formatMoney(spend.month_end_projection, spend.currency), used: null, cap: null },
+          ]
+
           return (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-5">
               {data.alerts.length > 0 && (
-                <Card title={t('overview.alerts')}>
+                <section className="rounded-xl border border-status-warning/40 bg-status-warning/8 p-5">
+                  <h2 className="mb-3 font-serif text-[17px] font-medium">{t('overview.alerts')}</h2>
                   <ul className="flex flex-col gap-2">
                     {data.alerts.map((alert) => (
                       <li key={alert.id} className="flex flex-wrap items-center gap-2 text-sm">
@@ -65,71 +77,71 @@ export function OverviewPage() {
                       </li>
                     ))}
                   </ul>
-                </Card>
+                </section>
               )}
 
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <Card>
-                  <Stat
-                    label={t('overview.spendNow')}
-                    value={`${formatMoney(spend.per_hour_now, spend.currency)}/h`}
-                    hint={spend.cap_per_hour == null ? t('overview.noCap') : t('overview.cap', { value: formatMoney(spend.cap_per_hour, spend.currency) })}
-                  />
+              <section className="grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-4">
+                {spendItems.map((item, index) => {
+                  const ratio = item.cap != null && item.cap > 0 && item.used !== null ? Math.min(item.used / item.cap, 1) : null
+                  return (
+                    <div key={item.label} className={`p-5 ${index % 2 === 1 ? 'border-l border-line' : ''} ${index >= 2 ? 'border-t border-line lg:border-t-0' : ''} ${index === 2 ? 'lg:border-l' : ''}`}>
+                      <Stat
+                        label={item.label}
+                        value={item.value}
+                        hint={item.used === null ? undefined : item.cap == null ? t('overview.noCap') : t('overview.cap', { value: formatMoney(item.cap, spend.currency) })}
+                      />
+                      {ratio !== null && (
+                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-plane">
+                          <div className={`h-full rounded-full ${ratio >= 0.9 ? 'bg-status-critical' : 'bg-accent'}`} style={{ width: `${Math.max(ratio * 100, 2)}%` }} />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </section>
+
+              <div className="grid gap-5 lg:grid-cols-3">
+                <Card title={t('overview.workloads')} className="lg:col-span-2">
+                  {data.workloads.length === 0 && <Empty>{t('overview.noWorkloads')}</Empty>}
+                  <div className="flex flex-col gap-4">
+                    {data.workloads.map((workload) => {
+                      const ratio = workload.target_concurrency > 0 ? workload.current_concurrency / workload.target_concurrency : 1
+                      return (
+                        <div key={workload.name}>
+                          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                            <span className="font-medium">{workload.name}</span>
+                            <span className="text-sm tabular-nums text-ink-secondary">
+                              {ratio < 1 && <span className="mr-2"><Badge tone="warning">{t('overview.belowTarget')}</Badge></span>}
+                              <span className="font-serif text-lg font-medium text-ink">{formatNumber(workload.current_concurrency)}</span>
+                              <span className="text-ink-muted"> / {formatNumber(workload.target_concurrency)}</span>
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-plane">
+                            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </Card>
-                <Card>
-                  <Stat
-                    label={t('overview.spendToday')}
-                    value={formatMoney(spend.today, spend.currency)}
-                    hint={spend.cap_per_day == null ? t('overview.noCap') : t('overview.cap', { value: formatMoney(spend.cap_per_day, spend.currency) })}
-                  />
-                </Card>
-                <Card>
-                  <Stat label={t('overview.spendMonth')} value={formatMoney(spend.this_month, spend.currency)} />
-                </Card>
-                <Card>
-                  <Stat label={t('overview.projection')} value={formatMoney(spend.month_end_projection, spend.currency)} />
+
+                <Card title={t('overview.instances', { count: data.instances.total })}>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[...knownStates, ...extraStates].map((state) => (
+                      <div key={state} className="rounded-lg bg-canvas px-3 py-2.5">
+                        <div className="font-serif text-2xl font-medium tabular-nums">{formatNumber(data.instances.by_state[state] ?? 0)}</div>
+                        <div className="mt-1"><EnumBadge group="instanceState" value={state} /></div>
+                      </div>
+                    ))}
+                  </div>
                 </Card>
               </div>
-
-              <Card title={t('overview.instances', { count: data.instances.total })}>
-                <div className="flex flex-wrap gap-x-6 gap-y-3">
-                  {[...knownStates, ...extraStates].map((state) => (
-                    <div key={state} className="flex items-center gap-2">
-                      <EnumBadge group="instanceState" value={state} />
-                      <span className="text-lg font-semibold tabular-nums">{formatNumber(data.instances.by_state[state] ?? 0)}</span>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-
-              <Card title={t('overview.workloads')}>
-                {data.workloads.length === 0 && <Empty>{t('overview.noWorkloads')}</Empty>}
-                <div className="flex flex-col gap-3">
-                  {data.workloads.map((workload) => {
-                    const ratio = workload.target_concurrency > 0 ? workload.current_concurrency / workload.target_concurrency : 1
-                    return (
-                      <div key={workload.name}>
-                        <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-                          <span className="font-medium">{workload.name}</span>
-                          <span className="tabular-nums text-ink-secondary">
-                            {formatNumber(workload.current_concurrency)} / {formatNumber(workload.target_concurrency)}
-                            {ratio < 1 && <span className="ml-2"><Badge tone="warning">{t('overview.belowTarget')}</Badge></span>}
-                          </span>
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-plane">
-                          <div className="h-full rounded-full bg-series-1" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </Card>
             </div>
           )
         }}
       </Loaded>
 
-      <Card title={t('overview.capacityChart')} className="mt-4">
+      <Card title={t('overview.capacityChart')} className="mt-5">
         <Loaded query={capacity}>
           {(metric) => <MetricChart metric={metric} integer format={(value) => formatNumber(value)} />}
         </Loaded>

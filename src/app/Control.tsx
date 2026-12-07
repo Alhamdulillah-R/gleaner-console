@@ -38,7 +38,7 @@ export function PauseBanner() {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-status-warning bg-status-warning/15 px-4 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-3 border-b border-status-warning/50 bg-status-warning/12 px-4 py-2.5 text-sm md:px-8">
       <span className="font-semibold">{t('control.pausedBanner')}</span>
       <span className="text-ink-secondary">
         {formatTime(control.data.paused_at)}

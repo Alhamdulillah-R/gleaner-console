@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createApiClient, unwrap } from '../../api/client'
 import { useSessionControl } from '../../app/session'
-import { Button, ErrorNote, Field, Input } from '../../components/ui'
+import { Button, ErrorNote, Field, Input, Mark } from '../../components/ui'
 import { setLanguage } from '../../i18n'
 
 /**
@@ -36,15 +36,14 @@ export function ConnectPage() {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center p-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-lg border border-line bg-surface p-6">
-        <div className="mb-5 flex items-center justify-between">
-          <h1 className="text-lg font-semibold">{t('connect.title')}</h1>
-          <Button variant="ghost" onClick={() => setLanguage(i18n.language === 'zh' ? 'en' : 'zh')}>
-            {i18n.language === 'zh' ? 'English' : '简体中文'}
-          </Button>
-        </div>
+    <div className="flex min-h-full flex-col items-center justify-center p-4">
+      <div className="mb-8 flex flex-col items-center text-center">
+        <Mark className="h-12 w-12" />
+        <h1 className="mt-5 font-serif text-[32px] font-medium tracking-[-0.01em]">{t('connect.title')}</h1>
+        <p className="mt-1 max-w-sm text-sm text-ink-muted">{t('connect.subtitle')}</p>
+      </div>
 
+      <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-[0_1px_3px_rgba(20,20,19,0.05)]">
         {disconnectReason === 'unauthorized' && (
           <div className="mb-4 text-sm text-status-critical">{t('connect.unauthorized')}</div>
         )}
@@ -57,9 +56,13 @@ export function ConnectPage() {
             <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required />
           </Field>
           {error != null && <ErrorNote error={error} />}
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? t('connect.checking') : t('connect.submit')}</Button>
+          <Button type="submit" variant="primary" className="mt-1 py-2" disabled={busy}>{busy ? t('connect.checking') : t('connect.submit')}</Button>
         </div>
       </form>
+
+      <Button variant="ghost" className="mt-4" onClick={() => setLanguage(i18n.language === 'zh' ? 'en' : 'zh')}>
+        {i18n.language === 'zh' ? 'English' : '简体中文'}
+      </Button>
     </div>
   )
 }

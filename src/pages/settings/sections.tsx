@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Button, Empty, Field, Input, Loaded, NumberInput, Select, Table } from '../../components/ui'
+import { Button, Empty, Field, Input, Loaded, NumberInput, Select, Table, Textarea } from '../../components/ui'
 import { formatMoney, formatNumber } from '../../lib/format'
 import type { SettingsDraft } from './draft'
 
@@ -392,9 +392,9 @@ function LinesInput({ value, onChange, rows = 6 }: { value: string[]; onChange: 
   }
 
   return (
-    <textarea
+    <Textarea
       rows={rows}
-      className="rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none focus:border-series-1"
+      className="font-mono"
       value={text}
       onChange={(e) => {
         setText(e.target.value)

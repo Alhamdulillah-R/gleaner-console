@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Button, Card, Dialog, Empty, ErrorNote, Field, Input, Loaded, PageHeader, Table } from '../../components/ui'
+import { Button, Card, Dialog, Empty, ErrorNote, Field, Input, Loaded, PageHeader, Table, Tabs } from '../../components/ui'
 import { formatTime } from '../../lib/format'
 import { ChangeList, ConflictNote, SaveReview, useSettingsDraft } from './draft'
 import { BudgetSection, GatewaySection, ImagesSection, PlacementSection, RegionsEditor, WorkloadsSection } from './sections'
@@ -39,18 +39,11 @@ export function SettingsPage() {
         )}
       />
 
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-line">
-        {tabs.map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setParams({ tab: item }, { replace: true })}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${item === tab ? 'border-series-1 font-medium text-ink' : 'border-transparent text-ink-secondary hover:text-ink'}`}
-          >
-            {t(`settings.tab.${item}`)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        items={tabs.map((item) => ({ key: item, label: t(`settings.tab.${item}`) }))}
+        value={tab}
+        onChange={(item) => setParams({ tab: item }, { replace: true })}
+      />
 
       <ConflictNote draft={draft} />
 

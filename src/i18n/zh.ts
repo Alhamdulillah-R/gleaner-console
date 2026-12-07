@@ -41,6 +41,7 @@ export const zh: Messages = {
   },
   connect: {
     title: '连接 brain',
+    subtitle: '控制台一次连接一个 brain。',
     brain: 'brain 地址',
     brainHint: 'gleaner brain 的地址，不带 /api/v1。',
     token: '管理员 token',
@@ -76,6 +77,7 @@ export const zh: Messages = {
     noWorkloads: '还没有配置服务。',
     belowTarget: '低于目标',
     capacityChart: '最近 6 小时可用容量',
+    subtitle: '共 {{total}} 台实例，{{ready}} 台可用',
   },
   gateways: {
     empty: '还没有网关注册。',

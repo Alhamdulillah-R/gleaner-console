@@ -45,7 +45,7 @@ export function GatewaysPage() {
               <tbody>
                 {data.items.map((gateway) => (
                   <tr key={gateway.id} className={gateway.id === id ? 'bg-plane' : ''}>
-                    <td><Link className="font-mono text-series-1 hover:underline" to={`/gateways/${encodeURIComponent(gateway.id)}`}>{gateway.id}</Link></td>
+                    <td><Link className="font-mono text-accent-strong hover:underline" to={`/gateways/${encodeURIComponent(gateway.id)}`}>{gateway.id}</Link></td>
                     <td>{gateway.driver}/{gateway.region}</td>
                     <td><EnumBadge group="gatewayStatus" value={gateway.status} /></td>
                     <td title={formatTime(gateway.last_heartbeat_at)}>{t('common.ago', { duration: formatSince(gateway.last_heartbeat_at, now) })}</td>

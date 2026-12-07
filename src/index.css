@@ -1,24 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
 
-  --color-surface: #fcfcfb;
-  --color-plane: #f3f2ee;
-  --color-ink: #0b0b0b;
-  --color-ink-secondary: #52514e;
-  --color-ink-muted: #898781;
-  --color-line: #e1e0d9;
+  --color-canvas: #f0eee6;
+  --color-plane: #e8e5da;
+  --color-surface: #faf9f5;
+  --color-ink: #141413;
+  --color-ink-secondary: #3d3d3a;
+  --color-ink-muted: #6f6d66;
+  --color-line: #e2dfd3;
+  --color-line-strong: #cbc7b8;
 
-  --color-series-1: #2a78d6;
-  --color-series-2: #eb6834;
-  --color-series-3: #1baf7a;
-  --color-series-4: #eda100;
+  --color-accent: #c96442;
+  --color-accent-strong: #ad5131;
+  --color-accent-soft: #f4e4da;
 
-  --color-status-good: #0ca30c;
-  --color-status-warning: #fab219;
-  --color-status-serious: #ec835a;
-  --color-status-critical: #d03b3b;
+  --color-series-1: #c96442;
+  --color-series-2: #3f78c9;
+  --color-series-3: #b8860b;
+  --color-series-4: #008573;
+
+  --color-status-good: #3f8a3f;
+  --color-status-warning: #d4a017;
+  --color-status-serious: #e08a2e;
+  --color-status-critical: #c23b3b;
 }
 
 html,
@@ -28,7 +35,14 @@ body,
 }
 
 body {
-  background: var(--color-plane);
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  accent-color: var(--color-accent);
+}
+
+::selection {
+  background: var(--color-accent-soft);
 }

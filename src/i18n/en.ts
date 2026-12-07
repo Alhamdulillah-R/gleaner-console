@@ -39,6 +39,7 @@ export const en = {
   },
   connect: {
     title: 'Connect to brain',
+    subtitle: 'Gleaner console talks to one brain at a time.',
     brain: 'Brain address',
     brainHint: 'Base address of gleaner brain, without /api/v1.',
     token: 'Admin token',
@@ -74,6 +75,7 @@ export const en = {
     noWorkloads: 'No workloads configured.',
     belowTarget: 'Below target',
     capacityChart: 'Ready capacity, last 6 hours',
+    subtitle: '{{ready}} of {{total}} instances ready',
   },
   gateways: {
     empty: 'No gateways have registered yet.',

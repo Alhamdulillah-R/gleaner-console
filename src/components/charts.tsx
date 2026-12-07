@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Schemas } from '../api/client'
-import { baseLine, gridLine, inkMuted, seriesColors } from '../lib/palette'
+import { baseLine, gridLine, inkMuted, seriesColors, surface } from '../lib/palette'
 import { Empty } from './ui'
 
 // openapi-fetch 把 points 的二元组推成了普通数组, 这里按它的形状收
@@ -10,6 +10,17 @@ type MetricData = Pick<Schemas['MetricSeries'], 'name'> & {
 }
 
 const axisTick = { fill: inkMuted, fontSize: 11 }
+
+const tooltipStyle = {
+  contentStyle: {
+    background: surface,
+    border: `1px solid ${gridLine}`,
+    borderRadius: 10,
+    boxShadow: '0 8px 24px -8px rgba(20, 20, 19, 0.18)',
+    fontSize: 12,
+  },
+  labelStyle: { color: inkMuted, marginBottom: 4 },
+}
 
 function seriesName(labels: Record<string, string>, fallbackName: string): string {
   const values = Object.values(labels)
@@ -66,6 +77,8 @@ export function MetricChart({ metric, height = 220, format, integer = false }: {
           <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} scale="time" tickFormatter={tickTime} tick={axisTick} stroke={baseLine} />
           <YAxis tick={axisTick} stroke={baseLine} width={56} tickFormatter={(value: number) => format(value)} allowDecimals={!integer} />
           <Tooltip
+            {...tooltipStyle}
+            cursor={{ stroke: baseLine }}
             labelFormatter={(time) => new Date(Number(time) * 1000).toLocaleString(undefined, { hour12: false })}
             formatter={(value) => (typeof value === 'number' ? format(value) : '—')}
           />
@@ -78,6 +91,7 @@ export function MetricChart({ metric, height = 220, format, integer = false }: {
               stroke={seriesColors[index]}
               strokeWidth={2}
               dot={false}
+              activeDot={{ r: 4, stroke: surface, strokeWidth: 2 }}
               connectNulls={false}
               isAnimationActive={false}
             />
@@ -111,7 +125,7 @@ export function SimpleBarChart({ rows, name, height = 220, format, integer = fal
         <CartesianGrid stroke={gridLine} vertical={false} />
         <XAxis dataKey="label" tick={axisTick} stroke={baseLine} interval="preserveStartEnd" />
         <YAxis tick={axisTick} stroke={baseLine} width={56} tickFormatter={(value: number) => format(value)} allowDecimals={!integer} />
-        <Tooltip formatter={(value) => (typeof value === 'number' ? format(value) : '—')} cursor={{ fill: gridLine, opacity: 0.4 }} />
+        <Tooltip {...tooltipStyle} formatter={(value) => (typeof value === 'number' ? format(value) : '—')} cursor={{ fill: gridLine, opacity: 0.5 }} />
         <Bar dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
