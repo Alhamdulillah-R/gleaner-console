@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Button, Empty, Field, Input, Loaded, NumberInput, Select, Table, Textarea } from '../../components/ui'
+import { Button, Empty, ErrorNote, Field, Input, Loaded, NumberInput, Select, Table, Textarea } from '../../components/ui'
 import { formatMoney, formatNumber } from '../../lib/format'
 import type { SettingsDraft } from './draft'
 
@@ -69,7 +69,7 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <Field label={t('settings.addRegion')}>
             <Select value={adding} onChange={(e) => setAdding(e.target.value)}>
-              <option value="" />
+              <option value="" disabled>{t('regions.pickRegion')}</option>
               {addable.map((key) => <option key={key} value={key}>{key}</option>)}
             </Select>
           </Field>
@@ -225,6 +225,7 @@ function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index:
             />
             Mbps
           </div>
+          {offerings.error && <ErrorNote error={offerings.error} />}
         </>
       )}
     </div>

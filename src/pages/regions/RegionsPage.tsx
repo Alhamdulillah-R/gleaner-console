@@ -7,6 +7,7 @@ import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
 import { Badge, Button, Card, Empty, ErrorNote, Loaded, PageHeader, TypeToConfirm, useNow } from '../../components/ui'
 import { formatSince, formatTime } from '../../lib/format'
+import { NewRegion } from './NewRegion'
 
 type RegionStatus = Schemas['RegionStatus']
 type StepState = 'done' | 'active' | 'failed' | 'pending'
@@ -52,7 +53,7 @@ export function RegionsPage() {
 
   return (
     <div>
-      <PageHeader title={t('nav.regions')} description={t('regions.describe')} />
+      <PageHeader title={t('nav.regions')} description={t('regions.describe')} actions={<NewRegion />} />
       <Loaded query={regions}>
         {(data) => data.items.length === 0 ? <Card><Empty>{t('settings.noRegions')}</Empty></Card> : (
           <div className="grid gap-5 lg:grid-cols-2">
