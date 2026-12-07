@@ -4,17 +4,11 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Button, Dialog, ErrorNote, Field, NumberInput, Select } from '../../components/ui'
-import { regionGatewayPeriod_monthsValues } from '../../api/schema'
-import { formatMoney, formatNumber, formatTime } from '../../lib/format'
+import { Button, Dialog, Field, NumberInput, Select } from '../../components/ui'
 import { SaveReview, useSettingsDraft } from '../settings/draft'
-import { useGatewayTypes } from './gatewayTypes'
-
-type GatewayMode = 'managed' | 'external'
-type PeriodMonths = (typeof regionGatewayPeriod_monthsValues)[number]
 
 /**
- * 新建地域: 选地域和 gateway 方式, 加进设置草稿后走保存确认。
+ * 新建地域: 选地域和实例上限, 加进设置草稿后走保存确认; gateway 之后在网关页导入。
  */
 export function NewRegion() {
   const { t } = useTranslation()
@@ -29,10 +23,6 @@ export function NewRegion() {
   // 原生 dialog 关闭时总会触发 onClose, 进入确认时用它跳过一次重置
   const proceeding = useRef(false)
   const [target, setTarget] = useState(preset ?? '')
-  const [mode, setMode] = useState<GatewayMode>('managed')
-  const [gatewayType, setGatewayType] = useState('')
-  const [bandwidth, setBandwidth] = useState<number | null>(5)
-  const [period, setPeriod] = useState<PeriodMonths | null>(null)
   const [maxInstances, setMaxInstances] = useState<number | null>(2)
 
   const drivers = useQuery({
@@ -42,41 +32,12 @@ export function NewRegion() {
   })
 
   const [driverName, regionName] = target === '' ? ['', ''] : target.split('/')
-  const driver = (drivers.data?.items ?? []).find((item) => item.name === driverName)
-  const managedAllowed = driver?.managed_regions === true
-  const effectiveMode: GatewayMode = managedAllowed ? mode : 'external'
-
-  const { offerings, types } = useGatewayTypes(driverName, regionName, open && target !== '' && effectiveMode === 'managed')
-
   const configured = new Set((draft.base?.regions ?? []).map((region) => `${region.driver}/${region.region}`))
   const choices = (drivers.data?.items ?? [])
     .flatMap((item) => item.regions.map((region) => `${item.name}/${region}`))
     .filter((key) => !configured.has(key))
     .sort()
 
-
-  const quoteReady = target !== '' && effectiveMode === 'managed' && gatewayType !== '' && period !== null && (bandwidth ?? 0) >= 1
-  const quote = useQuery({
-    queryKey: ['gateway-price', driverName, regionName, gatewayType, period, bandwidth],
-    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/gateway-price', {
-      params: {
-        path: { driver: driverName, region: regionName },
-        query: { instance_type: gatewayType, period_months: period!, public_bandwidth_mbps: bandwidth! },
-      },
-    })),
-    enabled: quoteReady,
-  })
-
-  const ready = target !== '' && (maxInstances ?? 0) > 0 && (effectiveMode === 'external' || (quoteReady && quote.data !== undefined))
-
-  const quoteNote = quote.data && (
-    <div className="rounded-lg border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm text-ink">
-      <div>{t('regions.quote', { first: formatMoney(quote.data.first_payment, quote.data.currency), term: t('regions.months', { count: quote.data.period_months }), monthly: formatMoney(quote.data.monthly_renewal, quote.data.currency) })}</div>
-      <div className="mt-0.5 text-xs text-ink-muted">{t('regions.quoteNote', { time: formatTime(quote.data.as_of) })}</div>
-    </div>
-  )
-
-  // 进入保存确认时保留选择, 确认框里还要显示报价
   const close = (keep: boolean) => {
     if (params.has('new')) {
       const next = new URLSearchParams(params)
@@ -86,8 +47,6 @@ export function NewRegion() {
     setOpen(false)
     if (!keep) {
       setTarget('')
-      setGatewayType('')
-      setPeriod(null)
     }
   }
 
@@ -98,74 +57,26 @@ export function NewRegion() {
       <Dialog open={open} title={t('regions.new')} onClose={() => { if (proceeding.current) { proceeding.current = false } else { close(false) } }}>
         <div className="flex flex-col gap-4">
           <Field label={t('common.region')}>
-            <Select value={target} onChange={(e) => { setTarget(e.target.value); setGatewayType('') }}>
+            <Select value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="" disabled>{t('regions.pickRegion')}</option>
               {choices.map((key) => <option key={key} value={key}>{key}</option>)}
             </Select>
           </Field>
 
           {target !== '' && (
-            <div className="fresh-in flex flex-col gap-2">
-              <span className="text-[13px] font-medium text-ink-secondary">{t('settings.gatewayMode')}</span>
-              {(['managed', 'external'] as const).map((item) => {
-                const disabled = item === 'managed' && !managedAllowed
-                return (
-                  <label
-                    key={item}
-                    className={`flex cursor-pointer gap-3 rounded-lg border p-3 transition-colors ${effectiveMode === item ? 'border-accent bg-accent-soft/40' : 'border-line hover:bg-canvas'} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-                  >
-                    <input type="radio" name="gateway-mode" className="mt-1" checked={effectiveMode === item} disabled={disabled} onChange={() => setMode(item)} />
-                    <span>
-                      <span className="block text-sm font-medium">{item === 'managed' ? t('settings.gatewayManaged') : t('settings.gatewayExternal')}</span>
-                      <span className="block text-xs text-ink-muted">{item === 'managed' ? t('regions.managedDescribe') : t('regions.externalDescribe')}</span>
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
-          )}
-
-          {target !== '' && effectiveMode === 'managed' && (
-            <div className="fresh-in grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <Field label={t('settings.gatewayType')}>
-                <Select className="w-full min-w-0" value={gatewayType} onChange={(e) => setGatewayType(e.target.value)} disabled={offerings.isPending || offerings.isError}>
-                  <option value="" disabled>{offerings.isPending ? t('common.loading') : t('regions.pickType')}</option>
-                  {types.map((offering) => (
-                    <option key={offering.instance_type} value={offering.instance_type}>
-                      {offering.instance_type} · {offering.cpu}C {formatNumber(offering.memory_gib)}G · {t(`enum.familyLevel.${offering.family_level ?? 'unknown'}`)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t('regions.bandwidth')}>
-                <NumberInput className="w-24" value={bandwidth} min={1} nullable onChange={setBandwidth} />
-              </Field>
-              <Field label={t('regions.period')} hint={t('regions.periodHint')}>
-                <Select value={period ?? ''} onChange={(e) => setPeriod(Number(e.target.value) as PeriodMonths)}>
-                  <option value="" disabled>{t('regions.pickPeriod')}</option>
-                  {regionGatewayPeriod_monthsValues.map((months) => <option key={months} value={months}>{t('regions.months', { count: months })}</option>)}
-                </Select>
-              </Field>
-              {offerings.error && <div className="sm:col-span-2"><ErrorNote error={offerings.error} /></div>}
-              {quote.error && <div className="sm:col-span-2"><ErrorNote error={quote.error} /></div>}
-              {quoteReady && quote.isPending && <div className="text-sm text-ink-muted sm:col-span-2">{t('regions.quoting')}</div>}
-              {quoteNote && <div className="fresh-in sm:col-span-2">{quoteNote}</div>}
-              <div className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink-secondary sm:col-span-2">{t('regions.chargeWarning')}</div>
-            </div>
-          )}
-
-          {target !== '' && (
             <Field label={t('settings.maxInstances')} hint={t('regions.maxInstancesHint')}>
               <NumberInput className="w-24" value={maxInstances} min={1} nullable onChange={setMaxInstances} />
             </Field>
           )}
+
+          <p className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-secondary">{t('regions.gatewayNext')}</p>
         </div>
 
         <div className="mt-6 flex justify-end gap-2">
           <Button onClick={() => close(false)}>{t('common.cancel')}</Button>
           <Button
             variant="primary"
-            disabled={!ready || draft.draft === undefined}
+            disabled={target === '' || (maxInstances ?? 0) < 1 || draft.draft === undefined}
             onClick={() => {
               draft.update((next) => {
                 next.regions.push({
@@ -175,9 +86,6 @@ export function NewRegion() {
                   preference_weight: 1,
                   max_instances: maxInstances ?? 1,
                   max_spot_price: null,
-                  gateway: effectiveMode === 'managed'
-                    ? { mode: 'managed', instance_type: gatewayType, public_bandwidth_mbps: bandwidth ?? 1, period_months: period ?? undefined }
-                    : { mode: 'external' },
                 })
               })
               proceeding.current = true
@@ -190,7 +98,7 @@ export function NewRegion() {
         </div>
       </Dialog>
 
-      <SaveReview draft={draft} open={reviewing} onClose={() => { setReviewing(false); draft.reset(); close(false) }} extra={effectiveMode === 'managed' ? quoteNote : undefined} />
+      <SaveReview draft={draft} open={reviewing} onClose={() => { setReviewing(false); draft.reset(); close(false) }} />
     </>
   )
 }

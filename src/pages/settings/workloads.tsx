@@ -210,6 +210,7 @@ export function WorkloadsSection({ draft }: SectionProps) {
   const workloads = draft.draft!.workloads
   const scripts = draft.draft!.scripts
   const saved = new Set((draft.base?.workloads ?? []).map((workload) => workload.name))
+  const enabledRegions = draft.draft!.regions.filter((region) => region.enabled).length
 
   // 切到共用脚本时先把专用脚本存起来, 切回来还在
   const [stash, setStash] = useState<Record<number, string>>({})
@@ -362,6 +363,19 @@ export function WorkloadsSection({ draft }: SectionProps) {
                 <NumberInput value={workload.sla_p95_ms} min={1} onChange={(value) => set((target) => { target.sla_p95_ms = value ?? 1 })} />
               </Field>
             </div>
+            <label className={`mt-4 flex items-start gap-2 text-sm ${enabledRegions < 2 ? 'text-ink-muted' : ''}`}>
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={workload.spread_regions ?? false}
+                disabled={enabledRegions < 2 && !(workload.spread_regions ?? false)}
+                onChange={(e) => set((target) => { target.spread_regions = e.target.checked })}
+              />
+              <span>
+                <span className="font-medium">{t('workloadForm.spread')}</span>
+                <span className="block text-xs text-ink-muted">{enabledRegions < 2 ? t('workloadForm.spreadNeedsRegions', { count: enabledRegions }) : t('workloadForm.spreadHint')}</span>
+              </span>
+            </label>
           </div>
         )
       })}

@@ -5,25 +5,20 @@ import { useTranslation } from 'react-i18next'
 import { Check, LoaderCircle, X } from 'lucide-react'
 import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Badge, Button, Card, Empty, ErrorNote, Loaded, PageHeader, TypeToConfirm, useNow } from '../../components/ui'
-import { formatSince, formatTime } from '../../lib/format'
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' })
-}
+import { Badge, Button, Card, Empty, ErrorNote, Loaded, PageHeader, TypeToConfirm } from '../../components/ui'
 import { NewRegion } from './NewRegion'
 
 type RegionStatus = Schemas['RegionStatus']
 type StepState = 'done' | 'active' | 'failed' | 'pending'
 
 /**
- * managed 地域的三步: 网络、镜像、gateway; 第一个没完成的步骤是正在做或失败的那步。
+ * brain 开通的地域三步: 网络、镜像、导入 gateway; 第一个没完成的步骤是正在做或失败的那步。
  */
 function managedSteps(region: RegionStatus): { key: string; state: StepState }[] {
   const finished = [
     region.network_ready,
     region.image !== null && region.image.current,
-    region.managed_gateway !== null && region.managed_gateway.enrolled_at !== null,
+    region.gateways.length > 0,
   ]
   const firstOpen = finished.indexOf(false)
 
@@ -42,7 +37,7 @@ function managedSteps(region: RegionStatus): { key: string; state: StepState }[]
 }
 
 /**
- * 地域页: 每个地域的开通进度、镜像和 managed gateway。
+ * 地域页: 每个地域的开通进度、镜像和它的 gateway。
  */
 export function RegionsPage() {
   const { t } = useTranslation()
@@ -73,7 +68,6 @@ function RegionCard({ region }: { region: RegionStatus }) {
   const { t } = useTranslation()
   const api = useApi()
   const queryClient = useQueryClient()
-  const now = useNow(10_000)
   const [confirming, setConfirming] = useState(false)
 
   const rebuild = useMutation({
@@ -84,8 +78,9 @@ function RegionCard({ region }: { region: RegionStatus }) {
     },
   })
 
-  const managed = region.gateway_mode === 'managed'
-  const gateway = region.managed_gateway
+  // brain 建了网络的地域由它开通镜像, 其余是手工部署的
+  const managed = region.network !== null || region.provisioning
+  const importLink = `/gateways?import=${encodeURIComponent(`${region.driver}/${region.region}`)}`
 
   let health = <Badge tone="good">{t('regions.ready')}</Badge>
   if (!region.enabled) {
@@ -106,7 +101,6 @@ function RegionCard({ region }: { region: RegionStatus }) {
       }
       actions={
         <div className="flex items-center gap-2">
-          <Badge tone="muted">{managed ? t('settings.gatewayManaged') : t('settings.gatewayExternal')}</Badge>
           {health}
         </div>
       }
@@ -137,24 +131,16 @@ function RegionCard({ region }: { region: RegionStatus }) {
                       {!region.image.current && <span className="ml-1 font-sans text-accent-strong">{t('regions.imageRebuilding')}</span>}
                     </span>
                   ))}
-                  {step.key === 'gateway' && (gateway === null ? t('regions.gatewayPending') : (
-                    <span className="flex flex-col gap-1">
+                  {step.key === 'gateway' && (region.gateways.length === 0 ? (
                     <span>
-                      <Link className="font-mono text-accent-strong hover:underline" to={`/gateways/${encodeURIComponent(gateway.id)}`}>{gateway.id}</Link>
-                      {' · '}<span className="font-mono">{gateway.public_ip || gateway.private_ip}</span>
-                      {' · '}
-                      {gateway.enrolled_at === null
-                        ? t('regions.gatewayWaiting', { duration: formatSince(gateway.launched_at, now) })
-                        : <span title={formatTime(gateway.enrolled_at)}>{t('regions.gatewayEnrolled', { duration: formatSince(gateway.enrolled_at, now) })}</span>}
+                      {t('regions.gatewayNone')}{' '}
+                      <Link className="font-medium text-accent-strong hover:underline" to={importLink}>{t('gateways.import')}</Link>
                     </span>
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      {gateway.expires_at !== null && (
-                        gateway.auto_renew
-                          ? <Badge tone="muted">{t('regions.renews', { time: formatDate(gateway.expires_at) })}</Badge>
-                          : <Badge tone="warning">{t('regions.releases', { time: formatDate(gateway.expires_at) })}</Badge>
-                      )}
-                      {!gateway.up_to_date && <Badge tone="warning" live>{t('regions.updating')}</Badge>}
-                    </span>
+                  ) : (
+                    <span className="flex flex-wrap gap-x-3 gap-y-1">
+                      {region.gateways.map((id) => (
+                        <Link key={id} className="font-mono text-accent-strong hover:underline" to={`/gateways/${encodeURIComponent(id)}`}>{id}</Link>
+                      ))}
                     </span>
                   ))}
                 </div>
@@ -168,11 +154,17 @@ function RegionCard({ region }: { region: RegionStatus }) {
         <div className="mb-4 text-sm text-ink-secondary">
           {t('regions.externalHint')}
           {region.image && <div className="mt-1 font-mono text-xs text-ink-muted">{region.image.image_id} · {region.image.version}</div>}
+          <div className="mt-1 text-xs">
+            {region.gateways.length === 0 ? t('regions.gatewayNone') : region.gateways.map((id) => (
+              <Link key={id} className="mr-3 font-mono text-accent-strong hover:underline" to={`/gateways/${encodeURIComponent(id)}`}>{id}</Link>
+            ))}
+          </div>
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Link to={`/instances?region=${encodeURIComponent(region.region)}`} className="text-sm text-accent-strong hover:underline">{t('regions.instances')}</Link>
+        <Link to={importLink} className="text-sm text-accent-strong hover:underline">{t('gateways.import')}</Link>
         {managed && (
           <Button className="ml-auto" disabled={region.provisioning} onClick={() => setConfirming(true)}>{t('regions.rebuild')}</Button>
         )}

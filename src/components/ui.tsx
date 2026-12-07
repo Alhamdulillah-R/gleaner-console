@@ -188,6 +188,18 @@ export function NumberInput({ value, onChange, nullable = false, step, min, clas
   )
 }
 
+/**
+ * 滑条, 右边显示当前值。
+ */
+export function Slider({ value, min, max, step, onChange }: { value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
+  return (
+    <div className="flex items-center gap-3 py-1.5">
+      <input type="range" className="flex-1" value={value} min={min} max={max} step={step} onChange={(e) => onChange(Number(e.target.value))} />
+      <span className="w-10 text-right text-sm tabular-nums text-ink">{value}</span>
+    </div>
+  )
+}
+
 export function Table({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-auto">

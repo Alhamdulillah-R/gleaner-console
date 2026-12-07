@@ -2,17 +2,15 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
-import { regionGatewayPeriod_monthsValues } from '../../api/schema'
 import { useApi } from '../../app/session'
 import { machinePolicyArchValues, machinePolicyFamily_levelsValues } from '../../api/schema'
-import { Button, Empty, ErrorNote, Field, Input, NumberInput, Select, Table, Textarea } from '../../components/ui'
-import { useGatewayTypes } from '../regions/gatewayTypes'
+import { Button, Empty, Field, Input, NumberInput, Select, Slider, Table, Textarea } from '../../components/ui'
 import type { SettingsDraft } from './draft'
 
 type SectionProps = { draft: SettingsDraft }
 
 /**
- * 地域设置表; full 为 true 时带 gateway 设置和增删地域。
+ * 地域设置表; full 为 true 时可以增删地域。
  */
 export function RegionsEditor({ draft, full }: SectionProps & { full: boolean }) {
   const { t } = useTranslation()
@@ -42,7 +40,6 @@ export function RegionsEditor({ draft, full }: SectionProps & { full: boolean })
               <th>{t('settings.preferenceWeight')}</th>
               <th>{t('settings.maxInstances')}</th>
               <th>{t('settings.maxSpotPrice')}</th>
-              {full && <th>{t('settings.gatewayMode')}</th>}
               {full && <th />}
             </tr>
           </thead>
@@ -55,7 +52,6 @@ export function RegionsEditor({ draft, full }: SectionProps & { full: boolean })
                   draft={draft}
                   index={index}
                   full={full}
-                  managedAllowed={(drivers.data?.items ?? []).some((driver) => driver.name === region.driver && driver.managed_regions)}
                 />
               )
             })}
@@ -79,7 +75,6 @@ export function RegionsEditor({ draft, full }: SectionProps & { full: boolean })
                 next.regions.push({
                   driver,
                   region,
-                  gateway: { mode: 'external' },
                   enabled: true,
                   preference_weight: 1,
                   max_instances: 0,
@@ -97,7 +92,7 @@ export function RegionsEditor({ draft, full }: SectionProps & { full: boolean })
   )
 }
 
-function RegionRow({ draft, index, full, managedAllowed }: SectionProps & { index: number; full: boolean; managedAllowed: boolean }) {
+function RegionRow({ draft, index, full }: SectionProps & { index: number; full: boolean }) {
   const { t } = useTranslation()
   const region = draft.draft!.regions[index]
 
@@ -139,75 +134,11 @@ function RegionRow({ draft, index, full, managedAllowed }: SectionProps & { inde
         />
       </td>
       {full && (
-        <td>
-          <GatewayEditor draft={draft} index={index} managedAllowed={managedAllowed} />
-        </td>
-      )}
-      {full && (
         <td className="whitespace-nowrap text-right">
           <Button variant="ghost" className="text-status-critical" onClick={() => draft.update((next) => { next.regions.splice(index, 1) })}>{t('common.remove')}</Button>
         </td>
       )}
     </tr>
-  )
-}
-
-/**
- * 地域的 gateway 方式; managed 时由 brain 开一台按量 gateway, 要选机型和带宽。
- */
-function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index: number; managedAllowed: boolean }) {
-  const { t } = useTranslation()
-  const region = draft.draft!.regions[index]
-  const managed = region.gateway.mode === 'managed'
-  const wasManaged = (draft.base?.regions ?? []).some((item) => item.driver === region.driver && item.region === region.region && item.gateway.mode === 'managed')
-
-  const { offerings, types } = useGatewayTypes(region.driver, region.region, managed)
-
-  return (
-    <div className="flex min-w-48 flex-col gap-1.5">
-      <Select
-        value={region.gateway.mode}
-        onChange={(e) => draft.update((next) => {
-          if (e.target.value === 'managed') {
-            next.regions[index].gateway = { mode: 'managed', instance_type: '', public_bandwidth_mbps: 5 }
-          } else {
-            next.regions[index].gateway = { mode: 'external' }
-          }
-        })}
-      >
-        <option value="external">{t('settings.gatewayExternal')}</option>
-        {(managedAllowed || managed) && <option value="managed">{t('settings.gatewayManaged')}</option>}
-      </Select>
-      {managed && (
-        <>
-          <Select
-            value={region.gateway.instance_type ?? ''}
-            onChange={(e) => draft.update((next) => { next.regions[index].gateway.instance_type = e.target.value })}
-          >
-            <option value="" disabled>{t('settings.gatewayType')}</option>
-            {[...new Set([...types.map((offering) => offering.instance_type), region.gateway.instance_type ?? ''])].filter((type) => type !== '').map((type) => <option key={type} value={type}>{type}</option>)}
-          </Select>
-          <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-            <NumberInput
-              className="w-20"
-              value={region.gateway.public_bandwidth_mbps ?? null}
-              min={1}
-              onChange={(value) => draft.update((next) => { next.regions[index].gateway.public_bandwidth_mbps = value ?? 1 })}
-            />
-            Mbps
-          </div>
-          <Select
-            value={region.gateway.period_months ?? ''}
-            onChange={(e) => draft.update((next) => { next.regions[index].gateway.period_months = Number(e.target.value) as (typeof regionGatewayPeriod_monthsValues)[number] })}
-          >
-            <option value="" disabled>{t('regions.pickPeriod')}</option>
-            {regionGatewayPeriod_monthsValues.map((months) => <option key={months} value={months}>{t('regions.months', { count: months })}</option>)}
-          </Select>
-          {offerings.error && <ErrorNote error={offerings.error} />}
-          {!wasManaged && <span className="max-w-56 text-xs text-ink-secondary">{t('regions.chargeWarning')}</span>}
-        </>
-      )}
-    </div>
   )
 }
 
@@ -244,6 +175,9 @@ export function PlacementSection({ draft }: SectionProps) {
       </Field>
       <Field label={t('settings.stabilityWeight')} hint={t('settings.stabilityWeightHint')}>
         <NumberInput value={placement.stability_weight} min={0} step={0.1} onChange={(value) => draft.update((next) => { next.placement.stability_weight = value ?? 0 })} />
+      </Field>
+      <Field label={t('settings.interruptionWeight')} hint={t('settings.interruptionWeightHint')}>
+        <Slider value={placement.interruption_weight ?? 0} min={0} max={10} step={0.5} onChange={(value) => draft.update((next) => { next.placement.interruption_weight = value })} />
       </Field>
       <Field label={t('settings.benchmarkMinutes')} hint={t('settings.benchmarkMinutesHint')}>
         <NumberInput value={placement.benchmark_minutes} min={1} onChange={(value) => draft.update((next) => { next.placement.benchmark_minutes = value ?? 1 })} />
@@ -389,6 +323,12 @@ export function MachinesSection({ draft }: SectionProps) {
             step={0.5}
             onChange={(value) => set((target) => { target.max_interruption_rate = value === null ? null : value / 100 })}
           />
+        </Field>
+      </div>
+
+      <div className="max-w-md">
+        <Field label={t('machines.closedStock')} hint={t('machines.closedStockHint')}>
+          <Slider value={machines.closed_stock_weight ?? 0} min={0} max={1} step={0.05} onChange={(value) => set((target) => { target.closed_stock_weight = value })} />
         </Field>
       </div>
 

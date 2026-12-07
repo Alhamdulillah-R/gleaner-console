@@ -23,6 +23,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
   const [memory, setMemory] = useState<number | null>(0.5)
   const [slots, setSlots] = useState<number | null>(8)
   const [maxInstances, setMaxInstances] = useState<number | null>(20)
+  const [spread, setSpread] = useState(false)
   const [request, setRequest] = useState<SizingRequest | null>(null)
   const [picked, setPicked] = useState('')
   const [open, setOpen] = useState(false)
@@ -43,6 +44,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
       return
     }
     setPicked(name)
+    setSpread(workload.spread_regions ?? false)
     setCpu(workload.cpu_per_slot)
     setMemory(workload.memory_gib_per_slot)
     setSlots(workload.target_concurrency)
@@ -80,6 +82,10 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
             <Field label={t('sizing.maxInstances')}>
               <NumberInput className="w-24" value={maxInstances} nullable min={1} onChange={setMaxInstances} />
             </Field>
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <input type="checkbox" checked={spread} onChange={(e) => setSpread(e.target.checked)} />
+              {t('workloadForm.spread')}
+            </label>
             <Button
               variant="primary"
               disabled={!ready}
@@ -91,6 +97,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
                 slots: slots!,
                 max_instances: maxInstances!,
                 machines: null,
+                spread_regions: spread,
               })}
             >
               {t('sizing.run')}

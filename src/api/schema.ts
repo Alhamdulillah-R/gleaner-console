@@ -28,10 +28,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List regional gateways */
+        /**
+         * List regional gateways
+         * @description Imported gateways, gateways started from a config file, and imports whose install script has not run yet (`status: pending`).
+         */
         get: operations["listGateways"];
         put?: never;
-        post?: never;
+        /**
+         * Import a gateway you launched yourself
+         * @description The brain never buys gateways. Launch a Linux machine yourself (Ubuntu, systemd,
+         *     x86-64, a public IP, the billing you want) in the region's network: one of the
+         *     subnets in `RegionStatus.network.subnets` and its security group
+         *     `RegionStatus.network.security_group_id`, which already lets clients reach
+         *     `public_port` and workers reach `private_port`. Then run the returned
+         *     `install_script` as root on it, once, within `expires_at`. It installs gleaner as the
+         *     `gleaner-gateway` service; the gateway enrolls, gets its own secret, and shows up
+         *     `online`. The brain reads its addresses and public bandwidth cap from the cloud and
+         *     upgrades its gleaner in place when the brain is upgraded.
+         *     To replace a gateway that is too small: import the new one, wait until it is
+         *     online, then `POST /gateways/{id}/drain` the old one.
+         */
+        post: operations["importGateway"];
         delete?: never;
         options?: never;
         head?: never;
@@ -49,6 +66,57 @@ export interface paths {
         get: operations["getGateway"];
         put?: never;
         post?: never;
+        /**
+         * Remove a gateway
+         * @description Forgets the gateway; release its machine yourself afterwards. 409 `in_use` while
+         *     instances still run on it (drain it first and wait for `gateway.drained`), or while a
+         *     gateway started from a config file is still online. A pending import can always be
+         *     removed, which invalidates its install script.
+         */
+        delete: operations["removeGateway"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{id}/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a gateway
+         * @description No new workers go to this gateway. Its workers are replaced like in a rollout: new
+         *     ones launch behind another online gateway of the region, and each old one is drained
+         *     and released only once the new ones are ready, so capacity never drops. Without
+         *     another online gateway in the region nothing moves until one comes up. When no
+         *     instance is left, `gateway.drained` fires and the gateway can be removed.
+         */
+        post: operations["drainGateway"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop replacing a gateway
+         * @description It takes new workers again. Workers already moved stay where they are.
+         */
+        post: operations["resumeGateway"];
         delete?: never;
         options?: never;
         head?: never;
@@ -718,26 +786,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/drivers/{driver}/regions/{region}/gateway-price": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Price of a managed gateway before buying it
-         * @description Asks the cloud what the subscription gateway would cost. Works for regions that are not enabled yet. Quotes are cached for an hour.
-         */
-        get: operations["getGatewayPrice"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/drivers/{driver}/price-comparison": {
         parameters: {
             query?: never;
@@ -752,11 +800,31 @@ export interface paths {
          *     allow or deny list never filters, it only sets `launchable`. Catalogs and prices are
          *     read in the background and kept for an hour: the first calls return few prices and
          *     `refreshing: true`; poll until `refreshing` is false. `pending_prices` counts what is
-         *     still queued. Gateway prices are added when `gateway_instance_type` is given.
+         *     still queued.
          */
         get: operations["comparePrices"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/webhooks/{name}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test event to a webhook
+         * @description Posts one `notification.test` event to the webhook in the saved settings, once, without retries, and reports how it went.
+         */
+        post: operations["testWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -772,9 +840,10 @@ export interface paths {
         };
         /**
          * Setup progress of every region in the settings
-         * @description For a region with a managed gateway the brain creates the network, builds the
-         *     image and launches the gateway in the background. Poll this, or follow the
-         *     `region.*`, `image.*` and `gateway.*` events, to show progress.
+         * @description For every enabled region of a driver with `managed_regions`, the brain creates the
+         *     network and builds the worker image in the background. Poll this, or follow the
+         *     `region.*` and `image.*` events, to show progress. Gateways are imported separately,
+         *     see `POST /gateways`.
          */
         get: operations["listRegions"];
         put?: never;
@@ -795,10 +864,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Build a fresh image for a managed region
-         * @description Images are rebuilt automatically when a workload's `setup` or the brain's gleaner
-         *     binary changes. Use this to pick up a newer base image. The new image replaces
-         *     running instances through a rollout.
+         * Build a fresh worker image for a region
+         * @description Images are rebuilt automatically when the image recipe changes. Use this to pick up
+         *     a newer base image. The new image replaces running instances through a rollout.
          */
         post: operations["rebuildImage"];
         delete?: never;
@@ -851,7 +919,7 @@ export interface components {
             /** @enum {string} */
             severity: "warning" | "critical";
             /** @enum {string} */
-            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup" | "gateway_expiring" | "gateway_maintenance" | "instance_type_unavailable" | "deploy_failed";
+            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup" | "gateway_maintenance" | "gateway_overloaded" | "instance_type_unavailable" | "deploy_failed" | "notification_failed";
             message: string;
             /** Format: date-time */
             since: string;
@@ -863,11 +931,16 @@ export interface components {
             driver: string;
             region: string;
             /**
-             * @description `provisioning`: the brain bought this gateway and is waiting for its first heartbeat; the address fields are empty.
+             * @description `imported`: added with `POST /gateways`. `config`: started from a gateway config file (single-region setups, older deployments); the brain does not upgrade it.
              * @enum {string}
              */
-            status: "online" | "lost" | "provisioning";
-            /** @example 116.62.213.60:17443 */
+            source: "imported" | "config";
+            /**
+             * @description `pending`: imported, its install script has not run yet; the address fields are empty.
+             * @enum {string}
+             */
+            status: "online" | "lost" | "pending";
+            /** @example 116.62.213.60:17620 */
             public_addr: string;
             private_addr: string;
             version: string;
@@ -884,6 +957,50 @@ export interface components {
             };
             /** @description SHA-256 of the certificate on the client endpoint at `public_addr`. Clients pin it; empty until the first heartbeat. */
             cert_sha256: string;
+            /** @description Being replaced, see `POST /gateways/{id}/drain`. */
+            draining: boolean;
+            /** @description Cloud instance of an imported gateway, known once it enrolled. */
+            instance_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When the install script was created.
+             */
+            created_at?: string | null;
+            /** Format: date-time */
+            enrolled_at?: string | null;
+            /** @description The gateway runs the brain's gleaner. When false the brain reinstalls it in place, which interrupts traffic for a few seconds. Null for config gateways and pending imports. */
+            up_to_date: boolean | null;
+            /** @description Machine load from the last heartbeat (every 5 seconds); null off Linux and before the second heartbeat. History is in the `gateway_*` metrics. */
+            load: components["schemas"]["MachineLoad"] | null;
+            /** @description Outbound public bandwidth cap of the instance, read from the cloud. Null when unknown. */
+            public_bandwidth_mbps: number | null;
+            /**
+             * @description `load.net_tx_mbps / public_bandwidth_mbps`. The NIC counter also holds private
+             *     traffic to workers, so this overestimates. A `gateway_overloaded` alert fires when
+             *     CPU stays above 85%, memory above 90% or this above 80% for a minute.
+             */
+            bandwidth_usage: number | null;
+        };
+        GatewayImport: {
+            id: string;
+            driver: string;
+            region: string;
+            /** @description Bash script to run once as root on the new machine. It holds a one-time token; show it with a copy button. */
+            install_script: string;
+            /**
+             * Format: date-time
+             * @description The token stops working after this; a pending import is then removed.
+             */
+            expires_at: string;
+            /** @description Data-plane port clients connect to. */
+            public_port: number;
+            /** @description Port workers register at. */
+            private_port: number;
+        };
+        ImportGatewayRequest: {
+            driver: string;
+            /** @description Must be in `settings.regions`. */
+            region: string;
         };
         /**
          * @description launching: requested from the cloud, not booted yet.
@@ -931,7 +1048,7 @@ export interface components {
              *     deploy_failed: the deploy script exited non-zero or timed out, or the worker did not take work again after a redeploy.
              *     drained: drained by its gateway without a request from the brain.
              *     manual: released or drained from the API.
-             *     gateway_gone: its managed gateway expired or was released by hand; it cannot reach a new one.
+             *     gateway_gone: its gateway was removed or its machine released; the worker cannot reach another one.
              *     register_timeout: never registered at its gateway in time.
              *     unhealthy: failed its health check three times in a row.
              *     lost: disappeared from the cloud without a reclaim notice.
@@ -946,13 +1063,17 @@ export interface components {
             in_flight: number;
             load?: components["schemas"]["MachineLoad"];
         };
-        /** @description Whole-machine load the agent reports every 15 seconds; absent until the second report. */
+        /** @description Whole-machine load an agent reports every 15 seconds and a gateway every 5; absent until the second report. */
         MachineLoad: {
             /** @description Average over all vCPUs since the previous report, 0 to 100. */
             cpu_percent: number;
             /** @description MemTotal minus MemAvailable. */
             memory_used_gib: number;
             memory_total_gib: number;
+            /** @description Received over all NICs except lo since the previous report, public and private traffic together. */
+            net_rx_mbps: number;
+            /** @description Sent, same as `net_rx_mbps`. */
+            net_tx_mbps: number;
         };
         WorkloadStatus: {
             name: string;
@@ -1001,8 +1122,15 @@ export interface components {
             /** @enum {string} */
             arch: "amd64" | "arm64";
             spot_price: number;
-            /** @enum {string|null} */
-            stock?: "plenty" | "low" | "none" | null;
+            /**
+             * @description Stock of the zone the brain would launch in. `closed_with_stock`, the cloud still has some but will not restock.
+             * @enum {string}
+             */
+            stock?: "with_stock" | "closed_with_stock";
+            /** @description Recent interruption rate the cloud gives for that zone, 0 to 1. */
+            interruption_rate?: number | null;
+            /** @description Multiplies the spot price in the effective cost: (1 + placement.interruption_weight x interruption_rate), divided by machines.closed_stock_weight for closed_with_stock. */
+            risk_factor?: number;
             /** @description Measured requests per second per instance. Null until measured. */
             throughput_per_instance?: number | null;
             p95_ms?: number | null;
@@ -1104,7 +1232,7 @@ export interface components {
             error?: string;
         };
         /** @enum {string} */
-        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.deployed" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "artifact.import_failed" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
+        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.deployed" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "artifact.import_failed" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.import_created" | "gateway.enrolled" | "gateway.removed" | "gateway.draining" | "gateway.resumed" | "gateway.drained" | "gateway.overloaded" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
         Event: {
             /** @description Monotonic. Sorting by ID equals sorting by time. */
             id: string;
@@ -1172,9 +1300,16 @@ export interface components {
          *     spend_per_hour: current hourly spend.
          *     reclaims: reclaim notices per bucket.
          *     recovery_seconds: average recovery time of reclaims in the bucket.
+         *     traffic_in_mbps: data-plane request bytes clients sent through a gateway, Mbit/s, labelled by region, workload and gateway.
+         *     traffic_out_mbps: data-plane response bytes a gateway sent back to clients, Mbit/s.
+         *     gateway_cpu_percent: gateway machine CPU, 0 to 100, averaged over the minute; groups are averaged.
+         *     gateway_memory_used_gib: gateway machine memory in use; groups are averaged.
+         *     gateway_net_rx_mbps: gateway NIC receive rate, public and private together.
+         *     gateway_net_tx_mbps: gateway NIC send rate, public and private together.
+         *     gateway_bandwidth_usage: gateway_net_tx_mbps / public bandwidth cap, imported gateways whose cap is known; groups are averaged.
          * @enum {string}
          */
-        MetricName: "capacity" | "in_flight" | "throughput" | "p95_ms" | "error_rate" | "rejected" | "cpu_percent" | "memory_used_gib" | "instances" | "spend_per_hour" | "reclaims" | "recovery_seconds";
+        MetricName: "capacity" | "in_flight" | "throughput" | "p95_ms" | "error_rate" | "rejected" | "cpu_percent" | "memory_used_gib" | "instances" | "spend_per_hour" | "reclaims" | "recovery_seconds" | "traffic_in_mbps" | "traffic_out_mbps" | "gateway_cpu_percent" | "gateway_memory_used_gib" | "gateway_net_rx_mbps" | "gateway_net_tx_mbps" | "gateway_bandwidth_usage";
         MetricSeries: {
             name: components["schemas"]["MetricName"];
             /**
@@ -1211,9 +1346,38 @@ export interface components {
             workloads: components["schemas"]["WorkloadSettings"][];
             images: components["schemas"]["ImageSettings"][];
             gateway: components["schemas"]["GatewaySettings"];
+            notifications?: components["schemas"]["NotificationSettings"];
+        };
+        /** @description Optional; omitted means no webhooks. */
+        NotificationSettings: {
+            webhooks: components["schemas"]["Webhook"][];
+        };
+        /**
+         * @description Every matching event is POSTed to `url` as the JSON `Event`, with headers
+         *     `X-Gleaner-Event` (type) and `X-Gleaner-Event-Id`. A non-2xx answer or no answer in
+         *     10 seconds is retried after 2 s, 10 s and 1 min; after that the event is dropped for
+         *     this webhook and a `notification_failed` alert stays up until a later delivery
+         *     succeeds. Events come at least once and may arrive out of order; dedupe by id.
+         *     Bridge to chat, mail or SMS yourself, e.g. a small function that formats `message`.
+         */
+        Webhook: {
+            name: string;
+            /** Format: uri */
+            url: string;
+            /**
+             * @description Event types, prefixes such as `gateway.*`, or `*` for all.
+             * @example [
+             *       "gateway.overloaded",
+             *       "gateway.lost",
+             *       "budget.cap_hit",
+             *       "instance.launch_failed"
+             *     ]
+             */
+            events: string[];
+            /** @description When set, requests carry `X-Gleaner-Signature: sha256=<hex HMAC-SHA256 of the body with this secret>`. It is returned by GET /settings like the rest. */
+            secret?: string;
         };
         RegionSettings: {
-            gateway: components["schemas"]["RegionGateway"];
             driver: string;
             region: string;
             enabled: boolean;
@@ -1223,35 +1387,10 @@ export interface components {
             /** @description Bid cap per instance-hour. Null follows the market price. */
             max_spot_price?: number | null;
         };
-        RegionGateway: {
-            /**
-             * @description `managed`: the brain creates the network, builds the image and buys a
-             *     subscription (monthly) gateway instance itself; enabling the region is all it
-             *     takes. Only drivers with `Driver.managed_regions` support it.
-             *     The brain never deletes a managed gateway. It upgrades and repairs it in place,
-             *     and when the region no longer needs it, it turns auto-renew off so the
-             *     instance is released when it expires. Enabling the region again before that
-             *     turns auto-renew back on and keeps the same instance and IP.
-             *     `external`: you deploy the network, image and gateway yourself.
-             * @enum {string}
-             */
-            mode: "managed" | "external";
-            /** @description Required for `managed`. Pick from the region's offerings; their prices are spot prices, not the gateway's. */
-            instance_type?: string;
-            /** @description Required for `managed`. Public bandwidth of the gateway, billed by traffic. */
-            public_bandwidth_mbps?: number;
-            /**
-             * @description Required for `managed`. Months paid at purchase; after that it renews monthly.
-             * @enum {integer}
-             */
-            period_months?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 24 | 36;
-        };
         RegionStatus: {
             driver: string;
             region: string;
             enabled: boolean;
-            /** @enum {string} */
-            gateway_mode: "managed" | "external";
             /** @description A setup step is running in the background. */
             provisioning: boolean;
             /**
@@ -1263,35 +1402,23 @@ export interface components {
             last_error: string;
             network_ready: boolean;
             image: components["schemas"]["RegionImage"] | null;
-            managed_gateway: components["schemas"]["RegionGatewayInstance"] | null;
+            /** @description Where workers launch. Launch an imported gateway in one of these subnets with this security group. Null until the network exists. */
+            network: components["schemas"]["RegionNetwork"] | null;
+            /** @description IDs of the region's gateways, see `GET /gateways`. */
+            gateways: string[];
+        };
+        RegionNetwork: {
+            security_group_id: string;
+            /** @description Zone to subnet (vSwitch on Alibaba Cloud). */
+            subnets: {
+                [key: string]: string;
+            };
         };
         RegionImage: {
             image_id: string;
             version: string;
             /** @description False while a new image for changed workload setups is being built. */
             current: boolean;
-        };
-        RegionGatewayInstance: {
-            id: string;
-            instance_id: string;
-            public_ip: string;
-            private_ip: string;
-            /** Format: date-time */
-            launched_at: string;
-            /**
-             * Format: date-time
-             * @description Null until the gateway has fetched its credentials from the brain.
-             */
-            enrolled_at: string | null;
-            /**
-             * Format: date-time
-             * @description End of the paid period. Null until the brain has read it from the cloud.
-             */
-            expires_at: string | null;
-            /** @description False once the region no longer needs the gateway; it is then released at `expires_at`. */
-            auto_renew: boolean;
-            /** @description The gateway runs the same gleaner binary as the brain. When false the brain reinstalls it in place, which interrupts traffic for a few seconds. */
-            up_to_date: boolean;
         };
         BudgetSettings: {
             currency: string;
@@ -1308,6 +1435,13 @@ export interface components {
             optimizer: string;
             /** @description How much a high reclaim rate raises effective cost. */
             stability_weight: number;
+            /**
+             * @description How much the interruption rate the cloud gives raises effective cost: the spot
+             *     price is multiplied by (1 + interruption_weight x rate). 0 ignores it; 5 makes a
+             *     zone at 20% cost twice its price. Our own reclaim counts (`stability_weight`) only
+             *     exist after running there; this works before. Omitted means 0.
+             */
+            interruption_weight?: number;
             /** @description How long a new (region, instance type) runs before it gets real traffic. */
             benchmark_minutes: number;
             /** @description Memory each worker keeps for the system. One vCPU is always kept too. */
@@ -1331,6 +1465,13 @@ export interface components {
             max_cpu: number;
             /** @description Highest recent interruption rate of the zone and type. Null means no limit. When set, offerings without a rate are not launched. */
             max_interruption_rate: number | null;
+            /**
+             * @description Offerings the cloud still has but will not restock (`stock: closed_with_stock`).
+             *     0 never launches them; above 0 allows them with the effective cost divided by this
+             *     weight, so 0.5 counts them at twice their price and 1 like any other. Sold-out
+             *     offerings are never listed. Omitted means 0.
+             */
+            closed_stock_weight?: number;
             /**
              * @description `allow`: only launch what is in `list` (must not be empty). `deny`: launch anything except what is in `list`.
              * @enum {string}
@@ -1398,13 +1539,19 @@ export interface components {
              */
             target_concurrency: number;
             sla_p95_ms: number;
+            /**
+             * @description Put the workload's machines in at least two regions, so it survives one region
+             *     failing, at the cost of the cheapest split that does. Needs at least two enabled
+             *     regions; the console should disable the switch otherwise. Omitted means false.
+             */
+            spread_regions?: boolean;
         };
         SharedScript: {
             name: string;
             /** @description Same contract as WorkloadSettings.script. Workloads tell themselves apart by env. */
             script: string;
         };
-        /** @description The brain writes the entries of managed regions itself after each image build. */
+        /** @description The brain writes these entries itself after each image build. */
         ImageSettings: {
             driver: string;
             region: string;
@@ -1455,7 +1602,7 @@ export interface components {
             name: string;
             /** @description Every region the account can launch in. */
             regions: string[];
-            /** @description The driver creates networks and images, so its regions can use a managed gateway. */
+            /** @description The driver creates networks and images and looks up instances, so the brain prepares its regions by itself and gateways can be imported into them. */
             managed_regions: boolean;
         };
         /** @description Family and level of an instance type, to keep shared-core economy types apart from dedicated ones. */
@@ -1498,26 +1645,6 @@ export interface components {
             /** @description Instance types still waiting for a price; they appear in `items` once priced. */
             pending_prices: number;
         };
-        /** @description Price of a subscription gateway. Public traffic is billed separately by volume and is not included. */
-        GatewayQuote: {
-            /** @description Charged when the gateway is bought, for `period_months`. */
-            first_payment: number;
-            /** @description Charged every month after the first period. */
-            monthly_renewal: number;
-            currency: string;
-        };
-        GatewayPrice: components["schemas"]["GatewayQuote"] & {
-            driver: string;
-            region: string;
-            instance_type: string;
-            period_months: number;
-            public_bandwidth_mbps: number;
-            /**
-             * Format: date-time
-             * @description When the cloud was asked; quotes are cached for an hour.
-             */
-            as_of: string;
-        };
         /** @description The cheapest zone of one instance type in a region; a zone the brain can launch in is preferred over a cheaper one it cannot. */
         OfferingPrice: components["schemas"]["MachineClass"] & {
             instance_type: string;
@@ -1533,6 +1660,11 @@ export interface components {
             price_per_gib_hour: number;
             currency: string;
             interruption_rate: number | null;
+            /**
+             * @description `closed_with_stock`: the cloud still has some but will not restock; launchable only when `machines.closed_stock_weight` is above 0.
+             * @enum {string}
+             */
+            stock?: "with_stock" | "closed_with_stock";
             launchable: boolean;
             not_launchable_reason: string;
         };
@@ -1546,9 +1678,6 @@ export interface components {
             offerings: components["schemas"]["OfferingPrice"][];
             /** @description Why the region's prices could not be read, empty when they could. */
             error: string;
-            /** @description Gateway price, only when `gateway_instance_type` was given and the quote succeeded. */
-            gateway: components["schemas"]["GatewayQuote"] | null;
-            gateway_error: string;
         };
         SizingRequest: {
             driver: string;
@@ -1561,6 +1690,8 @@ export interface components {
             max_instances: number;
             /** @description Policy to size with; null uses the settings. */
             machines: components["schemas"]["MachinePolicy"] | null;
+            /** @description Make `combined` use at least two regions, like `WorkloadSettings.spread_regions`. */
+            spread_regions?: boolean;
         };
         Sizing: {
             driver: string;
@@ -1702,6 +1833,32 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
+    importGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportGatewayRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayImport"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
     getGateway: {
         parameters: {
             query?: never;
@@ -1720,6 +1877,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gateway"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    removeGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    drainGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        draining: boolean;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    resumeGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        draining: boolean;
+                    };
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -2312,6 +2543,8 @@ export interface operations {
                 group_by?: "region" | "instance_type" | "workload" | "gateway" | "instance";
                 region?: components["parameters"]["Region"];
                 workload?: components["parameters"]["Workload"];
+                /** @description Keep one gateway, for the metrics labelled by gateway. */
+                gateway?: string;
             };
             header?: never;
             path?: never;
@@ -2666,35 +2899,6 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
-    getGatewayPrice: {
-        parameters: {
-            query: {
-                instance_type: string;
-                period_months: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 24 | 36;
-                public_bandwidth_mbps: number;
-            };
-            header?: never;
-            path: {
-                driver: string;
-                region: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GatewayPrice"];
-                };
-            };
-            "4XX": components["responses"]["Error"];
-            "5XX": components["responses"]["Error"];
-        };
-    };
     comparePrices: {
         parameters: {
             query?: {
@@ -2714,12 +2918,6 @@ export interface operations {
                 max_cpu?: number;
                 /** @description Keep zones whose interruption rate is at most this, 0 to 1; empty means no limit. When set, zones without a rate are dropped. Defaults to `machines.max_interruption_rate`. */
                 max_interruption_rate?: string;
-                /** @description Quote a managed gateway of this type in every region that has prices. */
-                gateway_instance_type?: string;
-                /** @description Required with `gateway_instance_type`. */
-                gateway_period_months?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 24 | 36;
-                /** @description Required with `gateway_instance_type`. */
-                gateway_bandwidth_mbps?: number;
             };
             header?: never;
             path: {
@@ -2736,6 +2934,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceComparison"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delivered: boolean;
+                        /** @description Why it failed, empty when delivered. */
+                        error: string;
+                    };
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -2805,25 +3031,23 @@ type ReadonlyArray<T> = [
 export const pathsCostGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/cost"]["get"]["parameters"]["query"]["group_by"]> = ["day", "region", "instance_type", "workload"];
 export const pathsMetricsGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/metrics"]["get"]["parameters"]["query"]["group_by"]> = ["region", "instance_type", "workload", "gateway", "instance"];
 export const pathsDriversDriverRegionsRegionOfferingsGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/offerings"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64", ""];
-export const pathsDriversDriverRegionsRegionGatewayPriceGetParametersQueryPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/gateway-price"]["get"]["parameters"]["query"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const pathsDriversDriverPriceComparisonGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64", ""];
-export const pathsDriversDriverPriceComparisonGetParametersQueryGateway_period_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["gateway_period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const alertSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["severity"]> = ["warning", "critical"];
-export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_expiring", "gateway_maintenance", "instance_type_unavailable", "deploy_failed"];
-export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "provisioning"];
+export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_maintenance", "gateway_overloaded", "instance_type_unavailable", "deploy_failed", "notification_failed"];
+export const gatewaySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["source"]> = ["imported", "config"];
+export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "pending"];
 export const instanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["InstanceState"]> = ["launching", "registering", "ready", "updating", "draining", "terminated"];
 export const instanceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Instance"]["arch"]> = ["amd64", "arm64"];
 export const candidateArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["arch"]> = ["amd64", "arm64"];
+export const candidateStockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["stock"]> = ["with_stock", "closed_with_stock"];
 export const candidateStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["status"]> = ["measured", "benchmarking", "unmeasured", "excluded"];
 export const importJobStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportJob"]["state"]> = ["importing", "done", "failed"];
-export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.deployed", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "artifact.import_failed", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
+export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.deployed", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "artifact.import_failed", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.import_created", "gateway.enrolled", "gateway.removed", "gateway.draining", "gateway.resumed", "gateway.drained", "gateway.overloaded", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
 export const eventSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]["severity"]> = ["info", "warning", "critical"];
-export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "rejected", "cpu_percent", "memory_used_gib", "instances", "spend_per_hour", "reclaims", "recovery_seconds"];
-export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["mode"]> = ["managed", "external"];
-export const regionGatewayPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
-export const regionStatusGateway_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionStatus"]["gateway_mode"]> = ["managed", "external"];
+export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "rejected", "cpu_percent", "memory_used_gib", "instances", "spend_per_hour", "reclaims", "recovery_seconds", "traffic_in_mbps", "traffic_out_mbps", "gateway_cpu_percent", "gateway_memory_used_gib", "gateway_net_rx_mbps", "gateway_net_tx_mbps", "gateway_bandwidth_usage"];
 export const machinePolicyFamily_levelsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MachinePolicy"]["family_levels"]> = ["entry", "enterprise", "credit_entry"];
 export const machinePolicyArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MachinePolicy"]["arch"]> = ["amd64", "arm64", ""];
 export const machinePolicyList_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MachinePolicy"]["list_mode"]> = ["allow", "deny"];
 export const offeringArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Offering"]["arch"]> = ["amd64", "arm64"];
 export const offeringPriceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OfferingPrice"]["arch"]> = ["amd64", "arm64"];
+export const offeringPriceStockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OfferingPrice"]["stock"]> = ["with_stock", "closed_with_stock"];

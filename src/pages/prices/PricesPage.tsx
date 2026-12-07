@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { LoaderCircle } from 'lucide-react'
 import { unwrap, type Schemas } from '../../api/client'
-import { machinePolicyFamily_levelsValues, pathsDriversDriverPriceComparisonGetParametersQueryGateway_period_monthsValues as periodValues } from '../../api/schema'
+import { machinePolicyFamily_levelsValues } from '../../api/schema'
 import { useApi } from '../../app/session'
 import { FamilyBadge, InterruptionBadge } from '../../components/status'
 import { Badge, Button, Card, Empty, Field, Loaded, NumberInput, PageHeader, Select, Stat, Table } from '../../components/ui'
@@ -13,7 +13,6 @@ import { formatMoney, formatNumber, formatPercent, formatTime } from '../../lib/
 import { SaveReview, useSettingsDraft } from '../settings/draft'
 import { SizingPanel } from './SizingPanel'
 
-type PeriodMonths = (typeof periodValues)[number]
 type RegionPrice = Schemas['RegionPrice']
 type OfferingPrice = Schemas['OfferingPrice']
 type MachinePolicy = Schemas['MachinePolicy']
@@ -41,7 +40,7 @@ function describePolicy(policy: MachinePolicy, t: TFunction): string {
 }
 
 /**
- * 比价页: 选定地域的全部在售 spot 机型, 按每可用核小时价排, 可附 gateway 月费, 并能直接改选机名单。
+ * 比价页: 选定地域的全部在售 spot 机型, 按每可用核小时价排, 并能直接改选机名单。
  */
 export function PricesPage() {
   const { t } = useTranslation()
@@ -50,9 +49,6 @@ export function PricesPage() {
   const draft = useSettingsDraft()
 
   const [workers, setWorkers] = useState<number | null>(2)
-  const [gatewayType, setGatewayType] = useState('')
-  const [gatewayPeriod, setGatewayPeriod] = useState<PeriodMonths>(1)
-  const [gatewayBandwidth, setGatewayBandwidth] = useState<number | null>(5)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState(false)
 
@@ -74,7 +70,6 @@ export function PricesPage() {
   const maxRate = params.get('max_rate')
   const limit = Number(params.get('limit') ?? '10')
 
-  const withGateway = gatewayType !== '' && (gatewayBandwidth ?? 0) >= 1
   const query = {
     regions: regions === '' ? undefined : regions,
     limit,
@@ -83,9 +78,6 @@ export function PricesPage() {
     min_cpu: minCpu === null ? undefined : Number(minCpu),
     max_cpu: maxCpu === null ? undefined : Number(maxCpu),
     max_interruption_rate: maxRate === null ? undefined : maxRate === 'any' ? '' : String(Number(maxRate) / 100),
-    gateway_instance_type: withGateway ? gatewayType : undefined,
-    gateway_period_months: withGateway ? gatewayPeriod : undefined,
-    gateway_bandwidth_mbps: withGateway ? gatewayBandwidth ?? undefined : undefined,
   }
 
   // 后台查价期间 refreshing 为 true, 每 3 秒再拉一次
@@ -118,9 +110,6 @@ export function PricesPage() {
     draft.update((next) => edit(next.machines))
     setReviewing(true)
   }
-
-  const gatewayTypes = [...new Map((comparison.data?.regions ?? []).flatMap((region) => region.offerings).map((offering) => [offering.instance_type, offering])).values()]
-    .sort((a, b) => a.cpu - b.cpu || a.memory_gib - b.memory_gib)
 
   return (
     <div>
@@ -209,26 +198,6 @@ export function PricesPage() {
             <Field label={t('prices.workers')}>
               <NumberInput className="w-24" value={workers} nullable min={0} onChange={setWorkers} />
             </Field>
-            <Field label={t('prices.gatewayType')}>
-              <Select value={gatewayType} onChange={(e) => setGatewayType(e.target.value)}>
-                <option value="">{t('prices.noGateway')}</option>
-                {gatewayTypes.map((offering) => (
-                  <option key={offering.instance_type} value={offering.instance_type}>{offering.instance_type} · {offering.cpu}C {formatNumber(offering.memory_gib)}G</option>
-                ))}
-              </Select>
-            </Field>
-            {gatewayType !== '' && (
-              <>
-                <Field label={t('regions.period')}>
-                  <Select value={gatewayPeriod} onChange={(e) => setGatewayPeriod(Number(e.target.value) as PeriodMonths)}>
-                    {periodValues.map((months) => <option key={months} value={months}>{t('regions.months', { count: months })}</option>)}
-                  </Select>
-                </Field>
-                <Field label={t('regions.bandwidth')}>
-                  <NumberInput className="w-24" value={gatewayBandwidth} nullable min={1} onChange={setGatewayBandwidth} />
-                </Field>
-              </>
-            )}
           </div>
         </div>
       </Card>
@@ -244,7 +213,7 @@ export function PricesPage() {
             if (region.cheapest === null || workers === null) {
               return null
             }
-            return region.cheapest.price_per_hour * hoursPerMonth * workers + (region.gateway?.monthly_renewal ?? 0)
+            return region.cheapest.price_per_hour * hoursPerMonth * workers
           }
 
           if (data.regions.length === 0) {
@@ -288,10 +257,9 @@ export function PricesPage() {
                       <th>{t('prices.instanceType')}</th>
                       <th>{t('prices.perUsable')}</th>
                       <th>{t('prices.interruption')}</th>
-                      {withGateway && <th>{t('prices.gatewayMonthly')}</th>}
                       <th>
                         {t('prices.perMonth')}
-                        <div className="font-normal">{withGateway ? t('prices.monthlyWithGateway', { count: workers ?? 0 }) : t('prices.monthly', { count: workers ?? 0 })}</div>
+                        <div className="font-normal">{t('prices.monthly', { count: workers ?? 0 })}</div>
                       </th>
                       <th />
                     </tr>
@@ -314,7 +282,7 @@ export function PricesPage() {
                               )}
                             </td>
                             {cheapest === null ? (
-                              <td colSpan={withGateway ? 5 : 4} className="max-w-0 text-xs text-ink-muted">
+                              <td colSpan={4} className="max-w-0 text-xs text-ink-muted">
                                 <div className="truncate" title={region.error}>{region.error === '' ? t('prices.noOffer') : <span className="text-status-critical">{region.error}</span>}</div>
                               </td>
                             ) : (
@@ -332,11 +300,6 @@ export function PricesPage() {
                                   <div className="text-xs text-ink-muted">{t('prices.spotHour', { price: formatMoney(cheapest.price_per_hour, cheapest.currency, 4) })}</div>
                                 </td>
                                 <td><InterruptionBadge rate={cheapest.interruption_rate} /></td>
-                                {withGateway && (
-                                  <td className="whitespace-nowrap">
-                                    {region.gateway ? formatMoney(region.gateway.monthly_renewal, region.gateway.currency) : <span className="text-xs text-status-critical" title={region.gateway_error}>{t('prices.quoteFailed')}</span>}
-                                  </td>
-                                )}
                                 <td className="whitespace-nowrap font-serif text-base font-medium">{formatMoney(monthly(region), cheapest.currency)}</td>
                               </>
                             )}
@@ -351,7 +314,7 @@ export function PricesPage() {
                           {open && (
                             <tr>
                               <td />
-                              <td colSpan={withGateway ? 7 : 6} className="bg-canvas">
+                              <td colSpan={6} className="bg-canvas">
                                 <div className="flex flex-col divide-y divide-line">
                                   {region.offerings.map((offering) => (
                                     <div key={offering.instance_type} className="fresh-in flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5 text-xs">
@@ -371,7 +334,6 @@ export function PricesPage() {
                     })}
                   </tbody>
                 </Table>
-                {withGateway && <p className="mt-3 text-xs text-ink-muted">{t('prices.trafficNote')}</p>}
               </Card>
             </div>
           )
@@ -396,6 +358,11 @@ function OfferingName({ offering }: { offering: OfferingPrice }) {
       <div className="text-xs text-ink-muted">{offering.cpu}C {formatNumber(offering.memory_gib)}G · {offering.zone}</div>
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
         <FamilyBadge machine={offering} />
+        {offering.stock === 'closed_with_stock' && (
+          <span title={t('prices.closedStockHint')}>
+            <Badge tone="warning">{t('prices.closedStock')}</Badge>
+          </span>
+        )}
         {!offering.launchable && (
           <span title={offering.not_launchable_reason}>
             <Badge tone="serious">{t('prices.notLaunchable')}</Badge>

@@ -5,13 +5,15 @@ import { useTranslation } from 'react-i18next'
 import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
 import { Button, Card, Dialog, Empty, ErrorNote, Field, Input, Loaded, PageHeader, Table, Tabs } from '../../components/ui'
+import { copyText } from '../../lib/clipboard'
 import { formatTime } from '../../lib/format'
 import { ChangeList, ConflictNote, SaveReview, useSettingsDraft } from './draft'
 import { ArtifactsSection } from './ArtifactsSection'
 import { BudgetSection, GatewaySection, ImagesSection, MachinesSection, PlacementSection, RegionsEditor } from './sections'
+import { NotificationsSection } from './notifications'
 import { ScriptsSection, WorkloadsSection } from './workloads'
 
-const tabs = ['regions', 'machines', 'workloads', 'scripts', 'artifacts', 'budget', 'placement', 'images', 'gateway', 'history', 'tokens'] as const
+const tabs = ['regions', 'machines', 'workloads', 'scripts', 'artifacts', 'budget', 'placement', 'notifications', 'images', 'gateway', 'history', 'tokens'] as const
 type Tab = (typeof tabs)[number]
 
 /**
@@ -60,6 +62,7 @@ export function SettingsPage() {
                 {tab === 'placement' && <PlacementSection draft={draft} />}
                 {tab === 'workloads' && <WorkloadsSection draft={draft} />}
                 {tab === 'scripts' && <ScriptsSection draft={draft} />}
+                {tab === 'notifications' && <NotificationsSection draft={draft} />}
                 {tab === 'images' && <ImagesSection draft={draft} />}
                 {tab === 'gateway' && <GatewaySection draft={draft} />}
               </>
@@ -158,7 +161,7 @@ function TokensPanel() {
           <div className="mb-1 font-semibold">{t('tokens.createdOnce', { name: created.name })}</div>
           <div className="flex flex-wrap items-center gap-2">
             <code className="break-all rounded bg-surface px-2 py-1 font-mono">{created.secret}</code>
-            <Button onClick={() => navigator.clipboard.writeText(created.secret)}>{t('common.copy')}</Button>
+            <Button onClick={() => copyText(created.secret)}>{t('common.copy')}</Button>
             <Button variant="ghost" onClick={() => setCreated(null)}>{t('common.dismiss')}</Button>
           </div>
         </div>

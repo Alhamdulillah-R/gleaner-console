@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
-import { EnumBadge } from '../../components/status'
+import { EnumBadge, InterruptionBadge } from '../../components/status'
 import { Button, Card, Empty, Field, Loaded, NumberInput, PageHeader, Table } from '../../components/ui'
 import { formatMoney, formatNumber } from '../../lib/format'
 import { ConflictNote, SaveReview, settingsBody, useSettingsDraft } from '../settings/draft'
@@ -51,6 +51,8 @@ export function PlacementPage() {
                   <th>{t('instances.type')}</th>
                   <th>{t('placement.spotPrice')}</th>
                   <th>{t('placement.stock')}</th>
+                  <th>{t('prices.interruption')}</th>
+                  <th>{t('placement.riskFactor')}</th>
                   <th>{t('placement.throughput')}</th>
                   <th>{t('instances.p95')}</th>
                   <th>{t('placement.reclaimsPerDay')}</th>
@@ -69,6 +71,8 @@ export function PlacementPage() {
                     </td>
                     <td>{formatMoney(item.spot_price, data.currency, 4)}</td>
                     <td>{item.stock ? t(`enum.stock.${item.stock}`, { defaultValue: item.stock }) : '—'}</td>
+                    <td><InterruptionBadge rate={item.interruption_rate ?? null} /></td>
+                    <td>{item.risk_factor === undefined ? '—' : `×${formatNumber(item.risk_factor, 2)}`}</td>
                     <td>{formatNumber(item.throughput_per_instance, 1)}</td>
                     <td>{formatNumber(item.p95_ms)}</td>
                     <td>{formatNumber(item.reclaims_per_day, 1)}</td>

@@ -13,6 +13,7 @@ const stateTone: Record<string, Tone> = {
   online: 'good',
   lost: 'critical',
   provisioning: 'neutral',
+  pending: 'neutral',
   info: 'neutral',
   warning: 'warning',
   critical: 'critical',
