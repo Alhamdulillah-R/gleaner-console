@@ -361,9 +361,6 @@ export function WorkloadsSection({ draft }: SectionProps) {
               <Field label={t('settings.slaP95')}>
                 <NumberInput value={workload.sla_p95_ms} min={1} onChange={(value) => set((target) => { target.sla_p95_ms = value ?? 1 })} />
               </Field>
-              <Field label={t('settings.replicaBShare')} hint={t('settings.replicaBShareHint')}>
-                <NumberInput value={workload.replica_b_peak_share} min={0} step={0.05} onChange={(value) => set((target) => { target.replica_b_peak_share = value ?? 0 })} />
-              </Field>
             </div>
           </div>
         )
@@ -386,7 +383,6 @@ export function WorkloadsSection({ draft }: SectionProps) {
               memory_gib_per_slot: 0.5,
               target_concurrency: 0,
               sla_p95_ms: 1000,
-              replica_b_peak_share: 0.5,
             })
           })}
         >

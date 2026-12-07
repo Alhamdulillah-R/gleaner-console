@@ -24,7 +24,6 @@ export function PlanTable({ plan }: { plan: Schemas['Plan'] }) {
           <thead>
             <tr>
               <th>{t('instances.workload')}</th>
-              <th>{t('workloads.replica')}</th>
               <th>{t('common.region')}</th>
               <th>{t('instances.type')}</th>
               <th>{t('placement.slotsEach')}</th>
@@ -37,9 +36,8 @@ export function PlanTable({ plan }: { plan: Schemas['Plan'] }) {
             {plan.items.map((item) => {
               const delta = item.desired_count - item.current_count
               return (
-                <tr key={`${item.workload}-${item.replica}-${item.driver}-${item.region}-${item.instance_type}`}>
+                <tr key={`${item.workload}-${item.driver}-${item.region}-${item.instance_type}`}>
                   <td>{item.workload}</td>
-                  <td className="font-semibold">{item.replica}</td>
                   <td>{item.driver}/{item.region}</td>
                   <td>{item.instance_type}</td>
                   <td>{item.slots}</td>

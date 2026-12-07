@@ -37,11 +37,6 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
     refetchInterval: (query) => (query.state.data?.refreshing ? 3000 : false),
   })
 
-  // A 副本的槽位数是 target_concurrency, B 副本是它乘 replica_b_peak_share 向上取整
-  const pickedWorkload = workloads.find((item) => item.name === picked)
-  const slotsA = pickedWorkload?.target_concurrency ?? 0
-  const slotsB = pickedWorkload ? Math.ceil(pickedWorkload.target_concurrency * pickedWorkload.replica_b_peak_share) : 0
-
   const fillFrom = (name: string) => {
     const workload = workloads.find((item) => item.name === name)
     if (workload === undefined) {
@@ -101,14 +96,6 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
               {t('sizing.run')}
             </Button>
           </div>
-          {pickedWorkload && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
-              <span>{t('sizing.replicas', { name: pickedWorkload.name })}</span>
-              <Button variant={slots === slotsA ? 'default' : 'ghost'} className="px-2 py-1 text-xs" onClick={() => setSlots(slotsA)}>{t('sizing.replicaSlots', { replica: 'A', count: slotsA })}</Button>
-              {slotsB > 0 && <Button variant={slots === slotsB ? 'default' : 'ghost'} className="px-2 py-1 text-xs" onClick={() => setSlots(slotsB)}>{t('sizing.replicaSlots', { replica: 'B', count: slotsB })}</Button>}
-              {slotsB > 0 && <span className="text-ink-muted">{t('sizing.replicaBHint')}</span>}
-            </div>
-          )}
           <p className="mt-2 text-xs text-ink-muted">{regions.length === 0 ? t('sizing.regionsDefault') : t('sizing.regionsPicked', { count: regions.length })}</p>
 
           {request !== null && (
@@ -122,6 +109,35 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
                         {t('sizing.refreshing', { count: data.pending_prices })}
                       </div>
                     )}
+                    <div className="mb-5 rounded-xl border border-line bg-canvas p-4">
+                      <div className="mb-3 text-[13px] font-medium text-ink-secondary">{t('sizing.combined', { count: request.slots })}</div>
+                      {!data.combined.feasible ? (
+                        <div className="text-sm text-ink-secondary"><Badge tone="muted">{t('sizing.infeasible')}</Badge> {data.combined.reason}</div>
+                      ) : (
+                        <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+                          <div className="flex flex-col gap-1.5">
+                            {data.combined.machines.map((machine) => (
+                              <MachineLine key={`${machine.instance_type}-${machine.zone}`} machine={machine} currency={data.combined.currency} />
+                            ))}
+                          </div>
+                          <div className="ml-auto flex gap-8 text-right">
+                            <div>
+                              <div className="text-xs text-ink-muted">{t('sizing.totalSlots')}</div>
+                              <div className="font-serif text-xl">{formatNumber(data.combined.slots)}</div>
+                            </div>
+                            <div>
+                              <div className="text-xs text-ink-muted">{t('placement.costPerHour')}</div>
+                              <div className="font-serif text-xl">{formatMoney(data.combined.cost_per_hour, data.combined.currency, 3)}</div>
+                            </div>
+                            <div>
+                              <div className="text-xs text-ink-muted">{t('prices.perMonth')}</div>
+                              <div className="font-serif text-xl font-medium">{formatMoney(data.combined.cost_per_hour * hoursPerMonth, data.combined.currency)}</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="mb-2 text-[13px] font-medium text-ink-secondary">{t('sizing.perRegion')}</div>
                     {data.regions.length === 0 ? <Empty>{t('common.noData')}</Empty> : (
                       <Table>
                         <thead>
@@ -150,13 +166,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
                                   <td>
                                     <div className="flex flex-col gap-1.5">
                                       {region.machines.map((machine) => (
-                                        <div key={`${machine.instance_type}-${machine.zone}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                          <span className="font-serif text-base font-medium">{machine.count} ×</span>
-                                          <span className="font-mono text-xs">{machine.instance_type}</span>
-                                          <span className="text-xs text-ink-muted">{machine.cpu}C {formatNumber(machine.memory_gib)}G · {machine.zone} · {t('workloads.slotsEach', { count: machine.slots })} · {formatMoney(machine.price_per_hour, region.currency, 4)}/h</span>
-                                          <FamilyBadge machine={machine} />
-                                          <InterruptionBadge rate={machine.interruption_rate} />
-                                        </div>
+                                        <MachineLine key={`${machine.instance_type}-${machine.zone}`} machine={machine} currency={region.currency} />
                                       ))}
                                     </div>
                                   </td>
@@ -179,5 +189,23 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
         </div>
       )}
     </Card>
+  )
+}
+
+/**
+ * 一行机器组合: 台数、机型、规格、可用区、每台槽位、单价、级别和中断率。
+ */
+function MachineLine({ machine, currency }: { machine: Schemas['SizedMachine']; currency: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="font-serif text-base font-medium">{machine.count} ×</span>
+      <span className="font-mono text-xs">{machine.instance_type}</span>
+      <span className="text-xs text-ink-muted">
+        {machine.cpu}C {formatNumber(machine.memory_gib)}G · {machine.zone} · {t('workloads.slotsEach', { count: machine.slots })} · {formatMoney(machine.price_per_hour, currency, 4)}/h
+      </span>
+      <FamilyBadge machine={machine} />
+      <InterruptionBadge rate={machine.interruption_rate} />
+    </div>
   )
 }

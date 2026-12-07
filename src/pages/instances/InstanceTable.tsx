@@ -78,7 +78,7 @@ export function InstanceTable({ items }: { items: Instance[] }) {
                   {instance.reclaim_notice_at && <div className="mt-1 text-xs text-status-critical">{t('instances.reclaimNotice')}</div>}
                   {instance.termination_reason && <div className="mt-1 text-xs text-ink-muted">{t(`enum.terminationReason.${instance.termination_reason}`, { defaultValue: instance.termination_reason })}</div>}
                 </td>
-                <td className="whitespace-nowrap">{instance.workload ?? '—'}{instance.replica && <span className="text-ink-muted"> · {instance.replica}</span>}</td>
+                <td className="whitespace-nowrap">{instance.workload ?? '—'}</td>
                 <td>
                   <span className="font-mono text-xs" title={instance.revision ?? undefined}>{instance.revision ? instance.revision.slice(0, 12) : '—'}</span>
                   {instance.image_version && <div className="text-xs text-ink-muted">{t('instances.image', { version: instance.image_version })}</div>}

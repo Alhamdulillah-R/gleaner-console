@@ -69,7 +69,6 @@ export function WorkloadsPage() {
                   <Table>
                     <thead>
                       <tr>
-                        <th>{t('workloads.replica')}</th>
                         <th>{t('common.region')}</th>
                         <th>{t('instances.type')}</th>
                         <th>{t('workloads.instances')}</th>
@@ -78,26 +77,25 @@ export function WorkloadsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {workload.replicas.map((replica) => (
-                        <tr key={replica.replica}>
-                          <td className="font-semibold">{replica.replica}</td>
-                          <td>{replica.region ?? '—'}</td>
+                      {workload.regions.map((region) => (
+                        <tr key={`${region.driver}/${region.region}`}>
+                          <td className="font-medium">{region.region}</td>
                           <td>
-                            {replica.machines.length === 0 ? '—' : replica.machines.map((machine) => (
+                            {region.machines.length === 0 ? <span className="text-xs text-ink-muted">{t('workloads.leaving')}</span> : region.machines.map((machine) => (
                               <div key={machine.instance_type} className="whitespace-nowrap">
                                 {machine.count} × <span className="font-mono text-xs">{machine.instance_type}</span>
                                 <span className="ml-1 text-xs text-ink-muted">{t('workloads.slotsEach', { count: machine.slots })}</span>
                               </div>
                             ))}
                           </td>
-                          <td>{formatNumber(replica.instances)}</td>
-                          <td>{formatNumber(replica.concurrency)}</td>
+                          <td>{formatNumber(region.instances)}</td>
+                          <td>{formatNumber(region.concurrency)}</td>
                           <td>
                             <div className="flex items-center gap-2">
                               <div className="h-2 w-24 overflow-hidden rounded-full bg-plane">
-                                <div className="grow-x h-full rounded-full bg-series-1" style={{ width: `${replica.traffic_share * 100}%` }} />
+                                <div className="grow-x h-full rounded-full bg-series-1" style={{ width: `${Math.min(1, region.traffic_share) * 100}%` }} />
                               </div>
-                              {formatPercent(replica.traffic_share)}
+                              {formatPercent(region.traffic_share)}
                             </div>
                           </td>
                         </tr>

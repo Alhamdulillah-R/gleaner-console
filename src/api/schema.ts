@@ -910,8 +910,6 @@ export interface components {
             currency: string;
             gateway_id?: string | null;
             workload?: string | null;
-            /** @enum {string|null} */
-            replica?: "A" | "B" | null;
             /** @description Workload revision the worker runs; compare with WorkloadStatus.revision. */
             revision?: string | null;
             image_version?: string | null;
@@ -974,11 +972,15 @@ export interface components {
             sla_p95_ms: number;
             p95_ms?: number | null;
             throughput_per_s?: number | null;
-            replicas: {
-                /** @enum {string} */
-                replica: "A" | "B";
-                region?: string | null;
-                /** @description What the plan runs for this replica, at most two instance types. */
+            /**
+             * @description Where the workload runs, sorted by driver and region. Lists every region the plan uses
+             *     or that still has instances of this workload, so a region being drained after the plan
+             *     moved away shows up with empty `machines`.
+             */
+            regions: {
+                driver: string;
+                region: string;
+                /** @description What the plan runs in this region, at most two instance types; empty when the plan no longer uses it. */
                 machines: {
                     instance_type: string;
                     count: number;
@@ -1023,8 +1025,6 @@ export interface components {
             infeasible_reason?: string | null;
             items: {
                 workload: string;
-                /** @enum {string} */
-                replica: "A" | "B";
                 driver: string;
                 region: string;
                 instance_type: string;
@@ -1388,14 +1388,16 @@ export interface components {
             /** @description Memory one slot needs, such as 0.6. */
             memory_gib_per_slot: number;
             /**
-             * @description Slots to run. A worker takes min((vCPUs - 1) / cpu_per_slot, (memory -
-             *     placement.reserved_memory_gib) / memory_gib_per_slot) slots, rounded down. The plan
-             *     uses at least two workers per replica and at most two instance types.
+             * @description Total slots across all regions. A worker takes min((vCPUs - 1) / cpu_per_slot,
+             *     (memory - placement.reserved_memory_gib) / memory_gib_per_slot) slots, rounded down.
+             *     The brain splits the total over the enabled regions at the lowest effective cost
+             *     (spot price, reclaim rate, region preference weight, max_instances); it may put all
+             *     of it in one region. The plan rounds up to whole machines, never doubles for
+             *     redundancy, runs at least two workers for the whole workload, and uses at most two
+             *     instance types per region.
              */
             target_concurrency: number;
             sla_p95_ms: number;
-            /** @description Share of peak concurrency replica B must carry alone while A recovers. */
-            replica_b_peak_share: number;
         };
         SharedScript: {
             name: string;
@@ -1565,8 +1567,25 @@ export interface components {
             /** @description Catalogs are being read or prices are still queued; poll again in a few seconds. */
             refreshing: boolean;
             pending_prices: number;
-            /** @description Feasible regions first, cheapest first. */
+            /** @description Each region on its own, feasible first, cheapest first. */
             regions: components["schemas"]["RegionSizing"][];
+            /**
+             * @description The requested slots split over all listed regions by the same algorithm the brain
+             *     schedules with, `max_instances` applying to each region. Each machine carries its region.
+             */
+            combined: components["schemas"]["SizingPlan"];
+        };
+        SizingPlan: {
+            feasible: boolean;
+            /** @description Why the slots do not fit, empty when they do. */
+            reason: string;
+            machines: components["schemas"]["SizedMachine"][];
+            /** @description Slots the machines take, at least the requested number when feasible. */
+            slots: number;
+            cost_per_hour: number;
+            /** @description cost_per_hour divided by the requested slots. */
+            cost_per_slot_hour: number;
+            currency: string;
         };
         RegionSizing: {
             region: string;
@@ -1584,6 +1603,7 @@ export interface components {
             error: string;
         };
         SizedMachine: components["schemas"]["MachineClass"] & {
+            region: string;
             instance_type: string;
             zone: string;
             cpu: number;
@@ -2793,10 +2813,8 @@ export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["s
 export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "provisioning"];
 export const instanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["InstanceState"]> = ["launching", "registering", "ready", "updating", "draining", "terminated"];
 export const instanceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Instance"]["arch"]> = ["amd64", "arm64"];
-export const workloadStatusReplicasReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WorkloadStatus"]["replicas"]["replica"]> = ["A", "B"];
 export const candidateArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["arch"]> = ["amd64", "arm64"];
 export const candidateStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["status"]> = ["measured", "benchmarking", "unmeasured", "excluded"];
-export const planItemsReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Plan"]["items"]["replica"]> = ["A", "B"];
 export const importJobStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportJob"]["state"]> = ["importing", "done", "failed"];
 export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.deployed", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "artifact.import_failed", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
 export const eventSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]["severity"]> = ["info", "warning", "critical"];
