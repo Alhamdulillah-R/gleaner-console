@@ -132,7 +132,7 @@ export const en = {
   redeploy: {
     button: 'Redeploy',
     title: 'Redeploy {{name}}?',
-    describe: 'Every worker runs deploy() again, one at a time, even though nothing in the settings changed. Use it after pushing a new image under the same tag. This saves the settings as a new version.',
+    describe: 'Every worker runs the deploy script again, one at a time, even though nothing in the settings changed. Use it after pushing a new image under the same tag. This saves the settings as a new version.',
     confirm: 'Redeploy',
   },
   workloadForm: {
@@ -147,8 +147,8 @@ export const en = {
     noScripts: 'Add a script under Shared scripts first.',
     sharedScript: 'Shared script',
     unnamed: '(unnamed)',
-    script: 'Deploy script (Python 3, standard library)',
-    contract: 'Define deploy(): start the service listening on PORT (or replace the running one) and return True; anything else, an exception or a timeout is a failure. Runs as root on every worker at boot and on every redeploy. Environment:',
+    script: 'Deploy script',
+    contract: 'Runs as root on every worker at boot and on every redeploy. The first line picks the interpreter: #!/bin/bash (the default without one), #!/usr/bin/make -f, #!/usr/bin/env python3. Start the service listening on PORT (or replace the running one) and exit 0; a non-zero exit or a timeout is a failure. Cloud images have docker, make and python3. Environment:',
     env: 'Environment',
     addEnv: 'Add variable',
     reservedKey: 'PORT and GLEANER_* are set by the brain',
@@ -158,7 +158,7 @@ export const en = {
     missingArtifact: 'not uploaded',
     portHint: 'The port the service listens on. 0 lets the agent pick one, for the local driver only.',
     deployTimeout: 'Deploy timeout (s)',
-    deployTimeoutHint: 'Separately for downloading files and for deploy(). 10 to 3600.',
+    deployTimeoutHint: 'Separately for downloading files and for running the script. 10 to 3600.',
   },
   scripts: {
     describe: 'Deploy scripts several workloads share, telling themselves apart by env. Editing one redeploys every workload that uses it; renaming one renames it in those workloads too.',
@@ -169,7 +169,7 @@ export const en = {
     inUse: 'Workloads still use it',
   },
   artifacts: {
-    describe: 'Files the workers download before deploy(): a docker save image, a tar.gz of the service, anything the script knows how to use. Up to 8 GiB each. Replacing a file redeploys every workload that uses it, one worker at a time.',
+    describe: 'Files the workers download before running the deploy script: a docker save image, a tar.gz of the service, anything the script knows how to use. Up to 8 GiB each. Replacing a file redeploys every workload that uses it, one worker at a time.',
     file: 'File',
     name: 'Name',
     upload: 'Upload',

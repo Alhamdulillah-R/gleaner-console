@@ -15,6 +15,8 @@ const CodeEditor = lazy(() => import('../../components/CodeEditor'))
 type SectionProps = { draft: SettingsDraft }
 type Workload = Schemas['WorkloadSettings']
 
+const scriptTemplate = '#!/bin/bash\nset -e\n\n'
+
 /**
  * 编辑器分包加载, 加载前占一块同高的空白。
  */
@@ -27,7 +29,7 @@ function Script({ value, onChange }: { value: string; onChange: (value: string) 
 }
 
 /**
- * 脚本约定: deploy() 返回 True 算成功, 以及 brain 注入的环境变量。
+ * 脚本约定: 第一行 #! 选解释器, 退出码 0 算成功, 以及 brain 注入的环境变量。
  */
 function ScriptContract() {
   const { t } = useTranslation()
@@ -96,7 +98,7 @@ export function ScriptsSection({ draft }: SectionProps) {
         )
       })}
       <div>
-        <Button onClick={() => draft.update((next) => { next.scripts.push({ name: '', script: '' }) })}>{t('scripts.add')}</Button>
+        <Button onClick={() => draft.update((next) => { next.scripts.push({ name: '', script: scriptTemplate }) })}>{t('scripts.add')}</Button>
       </div>
     </div>
   )
@@ -256,7 +258,7 @@ export function WorkloadsSection({ draft }: SectionProps) {
                       }
                       // 专用脚本从之前写的开始, 没写过就从当前共用脚本复制一份
                       set((target) => {
-                        target.script = stash[index] ?? sharedScript?.script ?? ''
+                        target.script = stash[index] ?? sharedScript?.script ?? scriptTemplate
                         target.script_name = ''
                       })
                     }}
@@ -336,7 +338,7 @@ export function WorkloadsSection({ draft }: SectionProps) {
           onClick={() => draft.update((next) => {
             next.workloads.push({
               name: '',
-              script: '',
+              script: next.scripts.length === 0 ? scriptTemplate : '',
               script_name: next.scripts[0]?.name ?? '',
               env: {},
               artifacts: [],

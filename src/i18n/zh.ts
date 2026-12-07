@@ -134,7 +134,7 @@ export const zh: Messages = {
   redeploy: {
     button: '重新部署',
     title: '重新部署 {{name}}？',
-    describe: '设置没变也让每台 worker 逐台重跑一次 deploy()，用于同一个 tag 推了新镜像。会把设置保存成一个新版本。',
+    describe: '设置没变也让每台 worker 逐台重跑一次部署脚本，用于同一个 tag 推了新镜像。会把设置保存成一个新版本。',
     confirm: '重新部署',
   },
   workloadForm: {
@@ -149,8 +149,8 @@ export const zh: Messages = {
     noScripts: '先在「共用脚本」里加一个。',
     sharedScript: '共用脚本',
     unnamed: '（未命名）',
-    script: '部署脚本（Python 3，只能用标准库）',
-    contract: '定义 deploy()：把服务启动起来监听 PORT（或替换掉正在跑的那个），然后返回 True；返回别的、抛异常或超时都算失败。每台 worker 开机时和每次重新部署时以 root 运行。环境变量：',
+    script: '部署脚本',
+    contract: '每台 worker 开机时和每次重新部署时以 root 运行。第一行决定解释器：#!/bin/bash（没有第一行时默认 bash）、#!/usr/bin/make -f、#!/usr/bin/env python3。把服务启动起来监听 PORT（或替换掉正在跑的那个），退出码 0 算成功，非 0 或超时算失败。云上镜像预装了 docker、make 和 python3。环境变量：',
     env: '环境变量',
     addEnv: '加一个变量',
     reservedKey: 'PORT 和 GLEANER_* 由 brain 设置',
@@ -160,7 +160,7 @@ export const zh: Messages = {
     missingArtifact: '未上传',
     portHint: '服务实际监听的端口。填 0 由 agent 挑一个，只用于 local driver。',
     deployTimeout: '部署超时（秒）',
-    deployTimeoutHint: '下载文件和 deploy() 分别计时，10 到 3600。',
+    deployTimeoutHint: '下载文件和运行脚本分别计时，10 到 3600。',
   },
   scripts: {
     describe: '多个服务共用的部署脚本，靠环境变量区分。改了脚本，用它的服务都会重新部署；改名会同步改掉这些服务里的引用。',
@@ -171,7 +171,7 @@ export const zh: Messages = {
     inUse: '还有服务在用',
   },
   artifacts: {
-    describe: 'worker 在跑 deploy() 前下载的文件：docker save 出来的镜像、服务的 tar.gz，脚本认得的都行。单个最大 8 GiB。替换一个文件，用到它的服务会逐台重新部署。',
+    describe: 'worker 在运行部署脚本前下载的文件：docker save 出来的镜像、服务的 tar.gz，脚本认得的都行。单个最大 8 GiB。替换一个文件，用到它的服务会逐台重新部署。',
     file: '文件',
     name: '名称',
     upload: '上传',

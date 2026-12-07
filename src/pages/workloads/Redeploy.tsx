@@ -7,7 +7,7 @@ import { useApi } from '../../app/session'
 import { Button, Dialog, ErrorNote } from '../../components/ui'
 
 /**
- * 重新部署按钮: 配置没变也让每台 worker 逐台重跑 deploy(), 用于同一个 tag 推了新镜像。
+ * 重新部署按钮: 配置没变也让每台 worker 逐台重跑部署脚本, 用于同一个 tag 推了新镜像。
  */
 export function RedeployButton({ workload }: { workload: string }) {
   const { t } = useTranslation()
