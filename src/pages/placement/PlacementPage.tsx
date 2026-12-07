@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
 import { EnumBadge } from '../../components/status'
-import { Button, Card, Empty, Field, Loaded, NumberInput, PageHeader, Select, Table } from '../../components/ui'
+import { Button, Card, Empty, Field, Loaded, NumberInput, PageHeader, Table } from '../../components/ui'
 import { formatMoney, formatNumber } from '../../lib/format'
 import { ConflictNote, SaveReview, settingsBody, useSettingsDraft } from '../settings/draft'
 import { RegionsEditor } from '../settings/sections'
@@ -16,22 +16,17 @@ import { PlanTable } from './PlanTable'
 export function PlacementPage() {
   const { t } = useTranslation()
   const api = useApi()
-  const [workload, setWorkload] = useState('')
   const [previewing, setPreviewing] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const draft = useSettingsDraft()
 
   const candidates = useQuery({
-    queryKey: ['placement', 'candidates', workload],
-    queryFn: () => unwrap(api.GET('/placement/candidates', { params: { query: { workload: workload === '' ? undefined : workload } } })),
+    queryKey: ['placement', 'candidates'],
+    queryFn: () => unwrap(api.GET('/placement/candidates')),
   })
   const plan = useQuery({
     queryKey: ['placement', 'plan'],
     queryFn: () => unwrap(api.GET('/placement/plan')),
-  })
-  const workloads = useQuery({
-    queryKey: ['workloads'],
-    queryFn: () => unwrap(api.GET('/workloads')),
   })
 
   const body = draft.draft === undefined ? null : settingsBody(draft.draft)
@@ -46,15 +41,7 @@ export function PlacementPage() {
     <div className="flex flex-col gap-4">
       <PageHeader title={t('nav.placement')} />
 
-      <Card
-        title={t('placement.candidates')}
-        actions={(
-          <Select value={workload} onChange={(e) => setWorkload(e.target.value)}>
-            <option value="">{t('placement.allWorkloads')}</option>
-            {(workloads.data?.items ?? []).map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-          </Select>
-        )}
-      >
+      <Card title={t('placement.candidates')}>
         <Loaded query={candidates}>
           {(data) => data.items.length === 0 ? <Empty>{t('placement.noCandidates')}</Empty> : (
             <Table>

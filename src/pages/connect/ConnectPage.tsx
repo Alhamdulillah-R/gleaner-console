@@ -11,7 +11,8 @@ import { setLanguage } from '../../i18n'
 export function ConnectPage() {
   const { t, i18n } = useTranslation()
   const { connect, disconnectReason } = useSessionControl()
-  const [brain, setBrain] = useState(() => window.location.origin)
+  // 地址栏带 ?brain= 时预填, 方便把控制台链接直接发给别人
+  const [brain, setBrain] = useState(() => new URLSearchParams(window.location.search).get('brain') ?? window.location.origin)
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)

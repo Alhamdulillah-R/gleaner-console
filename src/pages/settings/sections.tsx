@@ -266,20 +266,29 @@ export function WorkloadsSection({ draft }: SectionProps) {
               <Field label={t('settings.name')} hint={t('settings.nameHint')}>
                 <Input value={workload.name} pattern="[a-z0-9][a-z0-9\-]{0,62}" onChange={(e) => set((target) => { target.name = e.target.value })} />
               </Field>
-              <Field label={t('settings.kind')}>
-                <Input value={workload.kind} onChange={(e) => set((target) => { target.kind = e.target.value })} />
+              <Field label={t('settings.kind')} hint={t('settings.kindHint')}>
+                <Select value={workload.kind} onChange={(e) => set((target) => { target.kind = e.target.value })}>
+                  {[...new Set(['container', 'process', workload.kind])].map((kind) => <option key={kind} value={kind}>{kind}</option>)}
+                </Select>
               </Field>
-              <Field label={t('settings.image')}>
-                <Input value={workload.image} onChange={(e) => set((target) => { target.image = e.target.value })} />
-              </Field>
+              {workload.kind === 'container' && (
+                <Field label={t('settings.image')}>
+                  <Input value={workload.image ?? ''} onChange={(e) => set((target) => { target.image = e.target.value })} />
+                </Field>
+              )}
+              {workload.kind === 'process' && (
+                <Field label={t('settings.command')} hint={t('settings.commandHint')}>
+                  <LinesInput value={workload.command ?? []} onChange={(lines) => set((target) => { target.command = lines })} rows={2} />
+                </Field>
+              )}
               <Field label={t('common.version')}>
                 <Input value={workload.version} onChange={(e) => set((target) => { target.version = e.target.value })} />
               </Field>
+              <Field label={t('settings.port')} hint={workload.kind === 'process' ? t('settings.portProcessHint') : undefined}>
+                <NumberInput value={workload.port} min={0} onChange={(value) => set((target) => { target.port = value ?? 0 })} />
+              </Field>
               <Field label={t('settings.healthPath')}>
                 <Input value={workload.health_check.path} onChange={(e) => set((target) => { target.health_check.path = e.target.value })} />
-              </Field>
-              <Field label={t('settings.healthPort')}>
-                <NumberInput value={workload.health_check.port} min={1} onChange={(value) => set((target) => { target.health_check.port = value ?? 0 })} />
               </Field>
               <Field label={t('settings.healthInterval')}>
                 <NumberInput value={workload.health_check.interval_seconds} min={1} onChange={(value) => set((target) => { target.health_check.interval_seconds = value ?? 1 })} />
@@ -311,7 +320,8 @@ export function WorkloadsSection({ draft }: SectionProps) {
               kind: 'container',
               image: '',
               version: '',
-              health_check: { path: '/healthz', port: 8080, interval_seconds: 5 },
+              port: 8080,
+              health_check: { path: '/healthz', interval_seconds: 5 },
               concurrency_per_core: 1,
               target_concurrency: 0,
               sla_p95_ms: 1000,
@@ -370,25 +380,38 @@ function splitLines(text: string): string[] {
   return text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
 }
 
-export function GatewaySection({ draft }: SectionProps) {
-  const { t } = useTranslation()
-  const allowlist = draft.draft!.gateway.relay_cache_allowlist
-  const [text, setText] = useState(() => allowlist.join('\n'))
+/**
+ * 每行一项的列表输入框, 空行不计入。
+ */
+function LinesInput({ value, onChange, rows = 6 }: { value: string[]; onChange: (lines: string[]) => void; rows?: number }) {
+  const [text, setText] = useState(() => value.join('\n'))
 
   // 草稿被外部重置时同步文本框, 自己打字产生的空行不算变化
-  if (JSON.stringify(splitLines(text)) !== JSON.stringify(allowlist)) {
-    setText(allowlist.join('\n'))
+  if (JSON.stringify(splitLines(text)) !== JSON.stringify(value)) {
+    setText(value.join('\n'))
   }
 
   return (
+    <textarea
+      rows={rows}
+      className="rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none focus:border-series-1"
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        onChange(splitLines(e.target.value))
+      }}
+    />
+  )
+}
+
+export function GatewaySection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+
+  return (
     <Field label={t('settings.relayCache')} hint={t('settings.relayCacheHint')}>
-      <textarea
-        className="min-h-32 rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none focus:border-series-1"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          draft.update((next) => { next.gateway.relay_cache_allowlist = splitLines(e.target.value) })
-        }}
+      <LinesInput
+        value={draft.draft!.gateway.relay_cache_allowlist}
+        onChange={(lines) => draft.update((next) => { next.gateway.relay_cache_allowlist = lines })}
       />
     </Field>
   )

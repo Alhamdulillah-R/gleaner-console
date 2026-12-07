@@ -45,23 +45,19 @@ export function RecoveryView() {
     queryKey: ['events', 'recoveries', days],
     queryFn: async () => {
       const from = Date.now() - days * 86400 * 1000
+      const since = new Date(from).toISOString()
       const rows: RecoveryRow[] = []
       let before: string | undefined
 
-      // 新的在前, 一页页往回翻, 翻过时间范围就停
+      // 新的在前, 翻到没有下一页为止
       while (true) {
-        const page = await unwrap(api.GET('/events', { params: { query: { type: 'recovery.completed', limit: 500, before } } }))
-        let reachedStart = false
+        const page = await unwrap(api.GET('/events', { params: { query: { type: 'recovery.completed', since, limit: 500, before } } }))
         for (const event of page.items) {
-          if (Date.parse(event.at) < from) {
-            reachedStart = true
-            break
-          }
           if (isRecovery(event.data)) {
             rows.push({ event, recovery: event.data })
           }
         }
-        if (reachedStart || !page.next_before) {
+        if (!page.next_before) {
           break
         }
         before = page.next_before
@@ -81,8 +77,10 @@ export function RecoveryView() {
       <Loaded query={recoveries}>
         {({ from, rows }) => {
           const seconds = rows.map((row) => row.recovery.recovery_seconds).sort((a, b) => a - b)
-          const failed = rows.map((row) => row.recovery.failed_requests ?? 0)
-          const totalFailed = failed.reduce((sum, value) => sum + value, 0)
+
+          // failed_requests 为 null 表示不知道, 合计时跳过, 不当 0
+          const failed = rows.flatMap((row) => (row.recovery.failed_requests === null ? [] : [row.recovery.failed_requests]))
+          const totalFailed = failed.length === 0 ? null : failed.reduce((sum, value) => sum + value, 0)
 
           const perDay = new Map<string, { count: number; failed: number }>()
           for (let time = from; time <= Date.now(); time += 86400 * 1000) {
@@ -92,7 +90,9 @@ export function RecoveryView() {
             const day = localDay(row.recovery.notice_at)
             const bucket = perDay.get(day) ?? { count: 0, failed: 0 }
             bucket.count += 1
-            bucket.failed += row.recovery.failed_requests ?? 0
+            if (row.recovery.failed_requests !== null) {
+              bucket.failed += row.recovery.failed_requests
+            }
             perDay.set(day, bucket)
           }
           const dayRows = [...perDay.entries()].sort(([a], [b]) => a.localeCompare(b))
@@ -121,7 +121,7 @@ export function RecoveryView() {
                   <Stat
                     label={t('recovery.failedTotal')}
                     value={formatNumber(totalFailed)}
-                    hint={rows.length === 0 ? undefined : t('recovery.failedAvg', { value: formatNumber(totalFailed / rows.length, 1) })}
+                    hint={totalFailed === null ? t('recovery.failedUnknown') : t('recovery.failedAvg', { value: formatNumber(totalFailed / failed.length, 1), known: failed.length, count: rows.length })}
                   />
                 </Card>
               </div>
@@ -139,13 +139,13 @@ export function RecoveryView() {
                   <SimpleBarChart rows={histogram} name={t('recovery.count')} integer format={(value) => formatNumber(value)} />
                 </Card>
                 <Card title={t('recovery.failedPerDay')}>
-                  <SimpleBarChart
+                  {totalFailed === null ? <Empty>{t('recovery.failedUnknown')}</Empty> : <SimpleBarChart
                     rows={dayRows.map(([day, bucket]) => ({ label: day.slice(5), value: bucket.failed }))}
                     name={t('recovery.failed')}
                     integer
                     color={seriesColors[1]}
                     format={(value) => formatNumber(value)}
-                  />
+                  />}
                 </Card>
               </div>
 

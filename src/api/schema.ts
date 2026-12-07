@@ -153,7 +153,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every (region, instance type) the optimizer considers, with measured data */
+        /**
+         * Every (region, instance type) the optimizer considers, with measured data
+         * @description Effective cost is per usable core, so the ranking is the same for every workload.
+         */
         get: operations["listCandidates"];
         put?: never;
         post?: never;
@@ -223,9 +226,11 @@ export interface paths {
         };
         /**
          * Live events as Server-Sent Events
-         * @description Each SSE message has `id` set to the event ID, `event` set to the event type and
-         *     `data` set to the `Event` JSON. Reconnect with the `Last-Event-ID` header to resume
-         *     without gaps. The server sends a `ping` comment every 15 seconds.
+         * @description Each SSE message has `id` set to the event ID and `data` set to the `Event` JSON.
+         *     There is no `event` field, so every message arrives as a plain `message` event and
+         *     new event types need no extra listener; read the type from `data.type`.
+         *     Reconnect with the `Last-Event-ID` header to resume without gaps. The server sends
+         *     a `ping` comment every 15 seconds.
          *
          *     Browsers cannot set headers on `EventSource`, so this endpoint also accepts the
          *     admin token as the `token` query parameter.
@@ -571,6 +576,7 @@ export interface components {
             workload?: string | null;
             /** @enum {string|null} */
             replica?: "A" | "B" | null;
+            workload_version?: string | null;
             image_version?: string | null;
             private_ip?: string | null;
             /** Format: date-time */
@@ -581,8 +587,18 @@ export interface components {
             reclaim_notice_at?: string | null;
             /** Format: date-time */
             terminated_at?: string | null;
-            /** @enum {string|null} */
-            termination_reason?: "reclaimed" | "drained" | "manual" | "register_timeout" | "rollout" | "budget" | null;
+            /**
+             * @description reclaimed: the cloud reclaimed it, or it was released early after draining on a reclaim notice.
+             *     scaled_down: no longer needed by the plan.
+             *     rollout: replaced by an instance on the current version.
+             *     drained: drained by its gateway without a request from the brain.
+             *     manual: released or drained from the API.
+             *     register_timeout: never registered at its gateway in time.
+             *     unhealthy: failed its health check three times in a row.
+             *     lost: disappeared from the cloud without a reclaim notice.
+             * @enum {string|null}
+             */
+            termination_reason?: "reclaimed" | "scaled_down" | "rollout" | "drained" | "manual" | "register_timeout" | "unhealthy" | "lost" | null;
             /** @description Completed requests per second over the last 5 minutes. */
             throughput_per_s?: number | null;
             /** @description p95 request time over the last 5 minutes. */
@@ -683,8 +699,12 @@ export interface components {
             replacement_ready_at?: string | null;
             /** @description From notice to the replacement being ready. */
             recovery_seconds: number;
-            /** @description Requests that failed on the reclaimed instance and had to be retried. */
-            failed_requests?: number;
+            /**
+             * @description Requests that failed on the reclaimed instance and had to be retried.
+             *     Null means unknown, for example while the data plane is not reporting.
+             *     Never treat null as 0.
+             */
+            failed_requests: number | null;
         };
         CostReport: {
             currency: string;
@@ -781,16 +801,20 @@ export interface components {
         WorkloadSettings: {
             name: string;
             /**
-             * @description Name of a registered workload implementation.
+             * @description Name of a registered workload implementation, `container` or `process`.
              * @example container
              */
             kind: string;
-            image: string;
+            /** @description Image to run. Required for kind `container`. */
+            image?: string;
+            /** @description Command line to run. Required for kind `process`, which is meant for local development. */
+            command?: string[];
             version: string;
+            /** @description Port the service listens on inside the container. Kind `process` gets a free port in the PORT environment variable and ignores this. */
+            port: number;
             health_check: {
                 /** @example /healthz */
                 path: string;
-                port: number;
                 interval_seconds: number;
             };
             concurrency_per_core: number;
@@ -1084,9 +1108,7 @@ export interface operations {
     };
     listCandidates: {
         parameters: {
-            query?: {
-                workload?: components["parameters"]["Workload"];
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -1168,6 +1190,10 @@ export interface operations {
                 instance_id?: string;
                 /** @description Return events older than this event ID, for pagination. */
                 before?: string;
+                /** @description Only events at or after this time. */
+                since?: string;
+                /** @description Only events before this time. */
+                until?: string;
                 limit?: number;
             };
             header?: never;

@@ -77,7 +77,10 @@ export function InstanceTable({ items }: { items: Instance[] }) {
                   {instance.termination_reason && <div className="mt-1 text-xs text-ink-muted">{t(`enum.terminationReason.${instance.termination_reason}`, { defaultValue: instance.termination_reason })}</div>}
                 </td>
                 <td>{instance.workload ?? '—'}{instance.replica && <span className="text-ink-muted"> · {instance.replica}</span>}</td>
-                <td>{instance.image_version ?? '—'}</td>
+                <td>
+                  {instance.workload_version ?? '—'}
+                  {instance.image_version && <div className="text-xs text-ink-muted">{t('instances.image', { version: instance.image_version })}</div>}
+                </td>
                 <td title={formatTime(instance.launched_at)}>{active ? formatSince(instance.launched_at, now) : formatTime(instance.terminated_at)}</td>
                 <td>{formatNumber(instance.throughput_per_s, 1)}</td>
                 <td>{formatNumber(instance.p95_ms)}</td>

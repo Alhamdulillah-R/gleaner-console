@@ -1,5 +1,4 @@
 import { apiBase, type Connection, type Schemas } from './client'
-import { eventTypeValues } from './schema'
 
 export type FleetEvent = Schemas['Event']
 export type StreamStatus = 'connecting' | 'open' | 'closed'
@@ -36,10 +35,7 @@ export class EventHub {
     this.source = source
     this.setStatus('connecting')
 
-    // brain 把事件类型写在 SSE 的 event 字段, 只能按类型逐个监听
-    for (const type of eventTypeValues) {
-      source.addEventListener(type, (message) => this.dispatch(message as MessageEvent<string>))
-    }
+    // brain 不写 SSE 的 event 字段, 所有事件都走 message, 类型在 data.type
     source.addEventListener('message', (message) => this.dispatch(message))
 
     source.addEventListener('open', () => this.setStatus('open'))
