@@ -9,6 +9,7 @@ const stateTone: Record<string, Tone> = {
   terminated: 'muted',
   online: 'good',
   lost: 'critical',
+  provisioning: 'neutral',
   info: 'neutral',
   warning: 'warning',
   critical: 'critical',

@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
+import type { FleetEvent } from '../../api/events'
 import { eventTypeValues } from '../../api/schema'
 import { useApi } from '../../app/session'
 import { EnumBadge } from '../../components/status'
@@ -106,25 +108,7 @@ function Timeline() {
           return (
             <>
               <ol className="flex flex-col divide-y divide-line">
-                {items.map((event) => {
-                  const recovery = event.type === 'recovery.completed' && typeof event.data === 'object' && 'recovery_seconds' in event.data ? event.data : null
-                  return (
-                    <li key={event.id} className="fresh-in flex flex-col gap-1 py-2 sm:flex-row sm:items-start sm:gap-3">
-                      <span className="shrink-0 text-xs text-ink-muted tabular-nums sm:w-40 sm:pt-0.5">{formatTime(event.at)}</span>
-                      <span className="shrink-0"><EnumBadge group="severity" value={event.severity} /></span>
-                      <div className="min-w-0 text-sm">
-                        <div>
-                          <span className="font-mono text-xs text-ink-secondary">{event.type}</span>
-                          <span className="ml-2">{event.message}</span>
-                        </div>
-                        <div className="text-xs text-ink-muted">
-                          {[event.region, event.workload, event.instance_id, event.gateway_id].filter(Boolean).join(' · ')}
-                          {recovery && ` · ${t('recovery.total')} ${formatSeconds(recovery.recovery_seconds)}`}
-                        </div>
-                      </div>
-                    </li>
-                  )
-                })}
+                {foldProgress(items).map((group) => <EventRow key={group.event.id} event={group.event} folded={group.folded} />)}
               </ol>
               {events.hasNextPage && (
                 <div className="mt-3 text-center">
@@ -136,5 +120,59 @@ function Timeline() {
         }}
       </Loaded>
     </Card>
+  )
+}
+
+/**
+ * 同一地域连续的 image.build_progress 折成一条, 显示最新的那条。
+ */
+function foldProgress(items: FleetEvent[]): { event: FleetEvent; folded: FleetEvent[] }[] {
+  const groups: { event: FleetEvent; folded: FleetEvent[] }[] = []
+  for (const event of items) {
+    const last = groups[groups.length - 1]
+    if (event.type === 'image.build_progress' && last !== undefined && last.event.type === 'image.build_progress' && last.event.region === event.region) {
+      last.folded.push(event)
+      continue
+    }
+    groups.push({ event, folded: [] })
+  }
+  return groups
+}
+
+function EventRow({ event, folded }: { event: FleetEvent; folded: FleetEvent[] }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const recovery = event.type === 'recovery.completed' && typeof event.data === 'object' && 'recovery_seconds' in event.data ? event.data : null
+
+  return (
+    <li className="fresh-in flex flex-col gap-1 py-2.5 sm:flex-row sm:items-start sm:gap-3">
+      <span className="shrink-0 text-xs text-ink-muted tabular-nums sm:w-40 sm:pt-0.5">{formatTime(event.at)}</span>
+      <span className="shrink-0"><EnumBadge group="severity" value={event.severity} /></span>
+      <div className="min-w-0 text-sm">
+        <div>
+          <span className="font-mono text-xs text-ink-secondary">{event.type}</span>
+          <span className="ml-2">{event.message}</span>
+        </div>
+        <div className="text-xs text-ink-muted">
+          {[event.region, event.workload, event.instance_id, event.gateway_id].filter(Boolean).join(' · ')}
+          {recovery && ` · ${t('recovery.total')} ${formatSeconds(recovery.recovery_seconds)}`}
+        </div>
+        {folded.length > 0 && (
+          <button type="button" className="mt-1 text-xs text-accent-strong hover:underline" onClick={() => setOpen(!open)}>
+            {open ? t('events.hideProgress') : t('events.moreProgress', { count: folded.length })}
+          </button>
+        )}
+        {open && (
+          <ol className="mt-1 flex flex-col gap-0.5 border-l-2 border-line pl-3">
+            {folded.map((item) => (
+              <li key={item.id} className="fresh-in text-xs text-ink-secondary">
+                <span className="mr-2 text-ink-muted tabular-nums">{formatTime(item.at)}</span>
+                {item.message}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </li>
   )
 }

@@ -478,6 +478,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setup progress of every region in the settings
+         * @description For a region with a managed gateway the brain creates the network, builds the
+         *     image and launches the gateway in the background. Poll this, or follow the
+         *     `region.*`, `image.*` and `gateway.*` events, to show progress.
+         */
+        get: operations["listRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{driver}/regions/{region}/rebuild-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build a fresh image for a managed region
+         * @description Images are rebuilt automatically when a workload's `setup` or the brain's gleaner
+         *     binary changes. Use this to pick up a newer base image. The new image replaces
+         *     running instances through a rollout.
+         */
+        post: operations["rebuildImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -522,7 +566,7 @@ export interface components {
             /** @enum {string} */
             severity: "warning" | "critical";
             /** @enum {string} */
-            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error";
+            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup";
             message: string;
             /** Format: date-time */
             since: string;
@@ -533,8 +577,11 @@ export interface components {
             id: string;
             driver: string;
             region: string;
-            /** @enum {string} */
-            status: "online" | "lost";
+            /**
+             * @description `provisioning`: the brain launched this gateway and is waiting for its first heartbeat; the address fields are empty.
+             * @enum {string}
+             */
+            status: "online" | "lost" | "provisioning";
             /** @example 116.62.213.60:17443 */
             public_addr: string;
             private_addr: string;
@@ -666,7 +713,7 @@ export interface components {
             }[];
         };
         /** @enum {string} */
-        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
+        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
         Event: {
             /** @description Monotonic. Sorting by ID equals sorting by time. */
             id: string;
@@ -769,6 +816,7 @@ export interface components {
             gateway: components["schemas"]["GatewaySettings"];
         };
         RegionSettings: {
+            gateway: components["schemas"]["RegionGateway"];
             driver: string;
             region: string;
             enabled: boolean;
@@ -779,6 +827,58 @@ export interface components {
             instance_types: string[];
             /** @description Bid cap per instance-hour. Null follows the market price. */
             max_spot_price?: number | null;
+        };
+        RegionGateway: {
+            /**
+             * @description `managed`: the brain creates the network, builds the image and runs an
+             *     on-demand gateway instance itself; enabling the region is all it takes.
+             *     Only drivers listed in `Driver.managed_regions` support it.
+             *     `external`: you deploy the network, image and gateway yourself.
+             * @enum {string}
+             */
+            mode: "managed" | "external";
+            /** @description Required for `managed`. The gateway is an on-demand instance, not spot. */
+            instance_type?: string;
+            /** @description Required for `managed`. Public bandwidth of the gateway, billed by traffic. */
+            public_bandwidth_mbps?: number;
+        };
+        RegionStatus: {
+            driver: string;
+            region: string;
+            enabled: boolean;
+            /** @enum {string} */
+            gateway_mode: "managed" | "external";
+            /** @description A setup step is running in the background. */
+            provisioning: boolean;
+            /**
+             * @description What the running step is doing, empty when idle.
+             * @example Builder i-6we... (ecs.c7.2xlarge) launched in ap-northeast-1b.
+             */
+            stage: string;
+            /** @description Why the last setup attempt stopped, empty after a successful one. */
+            last_error: string;
+            network_ready: boolean;
+            image: components["schemas"]["RegionImage"] | null;
+            managed_gateway: components["schemas"]["RegionGatewayInstance"] | null;
+        };
+        RegionImage: {
+            image_id: string;
+            version: string;
+            /** @description False while a new image for changed workload setups is being built. */
+            current: boolean;
+        };
+        RegionGatewayInstance: {
+            id: string;
+            instance_id: string;
+            public_ip: string;
+            private_ip: string;
+            /** Format: date-time */
+            launched_at: string;
+            /**
+             * Format: date-time
+             * @description Null until the gateway has fetched its credentials from the brain.
+             */
+            enrolled_at: string | null;
         };
         BudgetSettings: {
             currency: string;
@@ -822,7 +922,14 @@ export interface components {
             sla_p95_ms: number;
             /** @description Share of peak concurrency replica B must carry alone while A recovers. */
             replica_b_peak_share: number;
+            /**
+             * @description Shell script run as root when the brain builds an image for a managed region,
+             *     for example to install the service or pull its container image. Changing it
+             *     rebuilds the images of all managed regions and rolls the instances over.
+             */
+            setup?: string;
         };
+        /** @description The brain writes the entries of managed regions itself after each image build. */
         ImageSettings: {
             driver: string;
             region: string;
@@ -871,7 +978,10 @@ export interface components {
         };
         Driver: {
             name: string;
+            /** @description Every region the account can launch in. */
             regions: string[];
+            /** @description The driver creates networks and images, so its regions can use a managed gateway. */
+            managed_regions: boolean;
         };
         Offering: {
             region: string;
@@ -1625,6 +1735,57 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
+    listRegions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["RegionStatus"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    rebuildImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                driver: string;
+                region: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted, the build starts on the next reconcile pass */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: boolean;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -1637,15 +1798,17 @@ type ReadonlyArray<T> = [
 export const pathsCostGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/cost"]["get"]["parameters"]["query"]["group_by"]> = ["day", "region", "instance_type", "workload"];
 export const pathsMetricsGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/metrics"]["get"]["parameters"]["query"]["group_by"]> = ["region", "instance_type", "workload", "gateway"];
 export const alertSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["severity"]> = ["warning", "critical"];
-export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error"];
-export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost"];
+export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup"];
+export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "provisioning"];
 export const instanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["InstanceState"]> = ["launching", "registering", "ready", "draining", "terminated"];
 export const instanceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Instance"]["arch"]> = ["amd64", "arm64"];
 export const workloadStatusReplicasReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WorkloadStatus"]["replicas"]["replica"]> = ["A", "B"];
 export const candidateArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["arch"]> = ["amd64", "arm64"];
 export const candidateStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["status"]> = ["measured", "benchmarking", "unmeasured", "excluded"];
 export const planItemsReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Plan"]["items"]["replica"]> = ["A", "B"];
-export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
+export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
 export const eventSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]["severity"]> = ["info", "warning", "critical"];
 export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "instances", "spend_per_hour", "reclaims", "recovery_seconds"];
+export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["mode"]> = ["managed", "external"];
+export const regionStatusGateway_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionStatus"]["gateway_mode"]> = ["managed", "external"];
 export const offeringArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Offering"]["arch"]> = ["amd64", "arm64"];

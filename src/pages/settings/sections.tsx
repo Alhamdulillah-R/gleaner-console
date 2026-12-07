@@ -41,6 +41,7 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
               <th>{t('settings.preferenceWeight')}</th>
               <th>{t('settings.maxInstances')}</th>
               <th>{t('settings.maxSpotPrice')}</th>
+              {withTypes && <th>{t('settings.gatewayMode')}</th>}
               {withTypes && <th>{t('settings.instanceTypes')}</th>}
               {withTypes && <th />}
             </tr>
@@ -49,7 +50,15 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
             {regions.map((region, index) => {
               const key = `${region.driver}/${region.region}`
               return (
-                <RegionRow key={key} draft={draft} index={index} withTypes={withTypes} expanded={expanded === key} onToggle={() => setExpanded(expanded === key ? null : key)} />
+                <RegionRow
+                  key={key}
+                  draft={draft}
+                  index={index}
+                  withTypes={withTypes}
+                  managedAllowed={(drivers.data?.items ?? []).some((driver) => driver.name === region.driver && driver.managed_regions)}
+                  expanded={expanded === key}
+                  onToggle={() => setExpanded(expanded === key ? null : key)}
+                />
               )
             })}
           </tbody>
@@ -72,6 +81,7 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
                 next.regions.push({
                   driver,
                   region,
+                  gateway: { mode: 'external' },
                   enabled: true,
                   preference_weight: 1,
                   max_instances: 0,
@@ -90,7 +100,13 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
   )
 }
 
-function RegionRow({ draft, index, withTypes, expanded, onToggle }: SectionProps & { index: number; withTypes: boolean; expanded: boolean; onToggle: () => void }) {
+function RegionRow({ draft, index, withTypes, managedAllowed, expanded, onToggle }: SectionProps & {
+  index: number
+  withTypes: boolean
+  managedAllowed: boolean
+  expanded: boolean
+  onToggle: () => void
+}) {
   const { t } = useTranslation()
   const region = draft.draft!.regions[index]
 
@@ -133,6 +149,11 @@ function RegionRow({ draft, index, withTypes, expanded, onToggle }: SectionProps
           />
         </td>
         {withTypes && (
+          <td>
+            <GatewayEditor draft={draft} index={index} managedAllowed={managedAllowed} />
+          </td>
+        )}
+        {withTypes && (
           <td className="text-xs text-ink-secondary">
             {region.instance_types.length === 0 ? t('settings.allTypes') : region.instance_types.join(', ')}
           </td>
@@ -146,12 +167,67 @@ function RegionRow({ draft, index, withTypes, expanded, onToggle }: SectionProps
       </tr>
       {withTypes && expanded && (
         <tr>
-          <td colSpan={7} className="bg-plane">
+          <td colSpan={8} className="bg-plane">
             <OfferingPicker draft={draft} index={index} />
           </td>
         </tr>
       )}
     </>
+  )
+}
+
+/**
+ * 地域的 gateway 方式; managed 时由 brain 开一台按量 gateway, 要选机型和带宽。
+ */
+function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index: number; managedAllowed: boolean }) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const region = draft.draft!.regions[index]
+  const managed = region.gateway.mode === 'managed'
+
+  const offerings = useQuery({
+    queryKey: ['offerings', region.driver, region.region],
+    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/offerings', { params: { path: { driver: region.driver, region: region.region } } })),
+    enabled: managed,
+  })
+  const types = [...new Set((offerings.data?.items ?? []).map((offering) => offering.instance_type))].sort()
+
+  return (
+    <div className="flex min-w-48 flex-col gap-1.5">
+      <Select
+        value={region.gateway.mode}
+        onChange={(e) => draft.update((next) => {
+          if (e.target.value === 'managed') {
+            next.regions[index].gateway = { mode: 'managed', instance_type: '', public_bandwidth_mbps: 5 }
+          } else {
+            next.regions[index].gateway = { mode: 'external' }
+          }
+        })}
+      >
+        <option value="external">{t('settings.gatewayExternal')}</option>
+        {(managedAllowed || managed) && <option value="managed">{t('settings.gatewayManaged')}</option>}
+      </Select>
+      {managed && (
+        <>
+          <Select
+            value={region.gateway.instance_type ?? ''}
+            onChange={(e) => draft.update((next) => { next.regions[index].gateway.instance_type = e.target.value })}
+          >
+            <option value="" disabled>{t('settings.gatewayType')}</option>
+            {[...new Set([...types, region.gateway.instance_type ?? ''])].filter((type) => type !== '').map((type) => <option key={type} value={type}>{type}</option>)}
+          </Select>
+          <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+            <NumberInput
+              className="w-20"
+              value={region.gateway.public_bandwidth_mbps ?? null}
+              min={1}
+              onChange={(value) => draft.update((next) => { next.regions[index].gateway.public_bandwidth_mbps = value ?? 1 })}
+            />
+            Mbps
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -261,7 +337,7 @@ export function WorkloadsSection({ draft }: SectionProps) {
       {workloads.map((workload, index) => {
         const set = (edit: (target: typeof workload) => void) => draft.update((next) => edit(next.workloads[index]))
         return (
-          <div key={index} className="rounded-md border border-line p-3">
+          <div key={index} className="rounded-xl border border-line p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Field label={t('settings.name')} hint={t('settings.nameHint')}>
                 <Input value={workload.name} pattern="[a-z0-9][a-z0-9\-]{0,62}" onChange={(e) => set((target) => { target.name = e.target.value })} />
@@ -304,6 +380,23 @@ export function WorkloadsSection({ draft }: SectionProps) {
               </Field>
               <Field label={t('settings.replicaBShare')} hint={t('settings.replicaBShareHint')}>
                 <NumberInput value={workload.replica_b_peak_share} min={0} step={0.05} onChange={(value) => set((target) => { target.replica_b_peak_share = value ?? 0 })} />
+              </Field>
+            </div>
+            <div className="mt-3">
+              <Field label={t('settings.setup')} hint={t('settings.setupHint')}>
+                <Textarea
+                  rows={5}
+                  className="font-mono"
+                  spellCheck={false}
+                  value={workload.setup ?? ''}
+                  onChange={(e) => set((target) => {
+                    if (e.target.value === '') {
+                      delete target.setup
+                    } else {
+                      target.setup = e.target.value
+                    }
+                  })}
+                />
               </Field>
             </div>
             <div className="mt-3 text-right">

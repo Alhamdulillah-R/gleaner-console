@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Activity, Coins, Cpu, Layers, LayoutGrid, Map, Menu, Network, ShieldAlert, SlidersHorizontal, X } from 'lucide-react'
+import { Activity, Coins, Cpu, Globe, Layers, LayoutGrid, Map, Menu, Network, ShieldAlert, SlidersHorizontal, X } from 'lucide-react'
 import { setLanguage } from '../i18n'
 import { Badge, Button, Mark } from '../components/ui'
 import { ControlPanel, PauseBanner } from './Control'
@@ -10,6 +10,7 @@ import { useSession, useStreamStatus } from './session'
 
 const navItems = [
   { to: '/', key: 'overview', icon: LayoutGrid },
+  { to: '/regions', key: 'regions', icon: Globe },
   { to: '/gateways', key: 'gateways', icon: Network },
   { to: '/instances', key: 'instances', icon: Cpu },
   { to: '/workloads', key: 'workloads', icon: Layers },

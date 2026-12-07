@@ -21,7 +21,11 @@ export function LiveSync() {
         keys.push('overview', 'instances', 'workloads')
         break
       case 'gateway':
-        keys.push('overview', 'gateways')
+        keys.push('overview', 'gateways', 'regions')
+        break
+      case 'region':
+      case 'image':
+        keys.push('overview', 'regions', 'settings')
         break
       case 'plan':
         keys.push('overview', 'placement')

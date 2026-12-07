@@ -49,13 +49,13 @@ export function GatewaysPage() {
                     <td>{gateway.driver}/{gateway.region}</td>
                     <td><EnumBadge group="gatewayStatus" value={gateway.status} /></td>
                     <td title={formatTime(gateway.last_heartbeat_at)}>{t('common.ago', { duration: formatSince(gateway.last_heartbeat_at, now) })}</td>
-                    <td className="font-mono">{gateway.public_addr}</td>
+                    <td className="font-mono">{gateway.public_addr || '—'}</td>
                     <td>{formatNumber(gateway.capacity)}</td>
                     <td>{formatNumber(gateway.in_flight)}</td>
                     <td className="whitespace-nowrap">
                       {gateway.workers.ready} {t('enum.instanceState.ready')} · {gateway.workers.registering} {t('enum.instanceState.registering')} · {gateway.workers.draining} {t('enum.instanceState.draining')}
                     </td>
-                    <td>{gateway.version}</td>
+                    <td>{gateway.version || '—'}</td>
                   </tr>
                 ))}
               </tbody>

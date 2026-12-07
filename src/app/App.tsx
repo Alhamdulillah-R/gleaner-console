@@ -7,6 +7,7 @@ import { useSessionControl } from './session'
 // 各页面按需加载, 首屏只拉外框和当前页
 const OverviewPage = lazy(() => import('../pages/overview/OverviewPage').then((m) => ({ default: m.OverviewPage })))
 const GatewaysPage = lazy(() => import('../pages/gateways/GatewaysPage').then((m) => ({ default: m.GatewaysPage })))
+const RegionsPage = lazy(() => import('../pages/regions/RegionsPage').then((m) => ({ default: m.RegionsPage })))
 const InstancesPage = lazy(() => import('../pages/instances/InstancesPage').then((m) => ({ default: m.InstancesPage })))
 const WorkloadsPage = lazy(() => import('../pages/workloads/WorkloadsPage').then((m) => ({ default: m.WorkloadsPage })))
 const PlacementPage = lazy(() => import('../pages/placement/PlacementPage').then((m) => ({ default: m.PlacementPage })))
@@ -31,6 +32,7 @@ const router = createHashRouter([
       { index: true, element: page(OverviewPage) },
       { path: 'gateways', element: page(GatewaysPage) },
       { path: 'gateways/:id', element: page(GatewaysPage) },
+      { path: 'regions', element: page(RegionsPage) },
       { path: 'instances', element: page(InstancesPage) },
       { path: 'workloads', element: page(WorkloadsPage) },
       { path: 'placement', element: page(PlacementPage) },
