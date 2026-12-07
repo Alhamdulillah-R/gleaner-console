@@ -203,7 +203,27 @@ export const en = {
     unused: 'Not used by any workload',
     inUse: 'Workloads still use it',
   },
+  imports: {
+    image: 'Image',
+    imageHint: 'Without a registry it is Docker Hub.',
+    username: 'Username',
+    password: 'Password or token',
+    passwordHint: 'Used for this pull only, never stored. Leave both empty for public images.',
+    start: 'Import',
+    note: 'The brain pulls the image once and keeps it as a docker save file; workers take it from their gateway and never reach the registry. The image is also tagged <repository>:latest. Importing the same repository again replaces the file and updates the workloads that use it.',
+    resolving: 'Reading the manifest…',
+    again: 'Import again',
+    state: {
+      importing: 'Importing',
+      done: 'Imported',
+      failed: 'Failed',
+    },
+  },
   artifacts: {
+    mode: {
+      upload: 'Upload a file',
+      import: 'Import from a registry',
+    },
     describe: 'Files the workers download before running the deploy script: a docker save image, a tar.gz of the service, anything the script knows how to use. Up to 8 GiB each. Replacing a file redeploys every workload that uses it, one worker at a time.',
     file: 'File',
     name: 'Name',

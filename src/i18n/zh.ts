@@ -205,7 +205,27 @@ export const zh: Messages = {
     unused: '没有服务在用',
     inUse: '还有服务在用',
   },
+  imports: {
+    image: '镜像',
+    imageHint: '不写仓库地址就是 Docker Hub。',
+    username: '用户名',
+    password: '密码或 token',
+    passwordHint: '只用这一次，不保存。公开镜像两项都留空。',
+    start: '导入',
+    note: 'brain 从仓库拉一次镜像，存成 docker save 文件；worker 从本地域的 gateway 取，不再访问仓库。镜像会额外打上 <仓库>:latest 的 tag。同一个仓库再导入一次会替换这个文件，用到它的服务会自动更新。',
+    resolving: '正在读取 manifest…',
+    again: '重新导入',
+    state: {
+      importing: '导入中',
+      done: '已导入',
+      failed: '失败',
+    },
+  },
   artifacts: {
+    mode: {
+      upload: '上传文件',
+      import: '从镜像仓库导入',
+    },
     describe: 'worker 在运行部署脚本前下载的文件：docker save 出来的镜像、服务的 tar.gz，脚本认得的都行。单个最大 8 GiB。替换一个文件，用到它的服务会逐台重新部署。',
     file: '文件',
     name: '名称',

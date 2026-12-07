@@ -277,6 +277,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/artifacts/{name}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import an image from a registry
+         * @description The brain pulls the image for the workers' platform (linux/amd64) in the background and
+         *     stores it as this artifact, in `docker save` format, so a deploy script loads it with
+         *     `docker load -i "$GLEANER_ARTIFACTS/<name>"`. The credentials are used for this pull
+         *     only and are not stored, so short-lived registry tokens work; workers never talk to
+         *     the registry.
+         *
+         *     The image is tagged `<repository>:latest` as well as with the tag it was imported
+         *     with, so a script can always run `<repository>:latest`. One repository is kept under
+         *     one name: importing it again, with any tag, replaces that artifact, and workloads
+         *     using it roll to the new content like after an upload. Importing a repository that is
+         *     already imported under another name is refused with `already_imported`.
+         *
+         *     Follow progress in `GET /artifacts/imports`; the result also shows up as an
+         *     `artifact.uploaded` or `artifact.import_failed` event.
+         */
+        post: operations["importArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest import of each artifact name, newest first
+         * @description Kept in memory, so the list is empty after the brain restarts; an import running at that moment is lost and has to be started again.
+         */
+        get: operations["listImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artifacts/{name}": {
         parameters: {
             query?: never;
@@ -862,6 +915,8 @@ export interface components {
             /** @description Workload revision the worker runs; compare with WorkloadStatus.revision. */
             revision?: string | null;
             image_version?: string | null;
+            /** @description SHA-256 of the gleaner the instance was launched to run. Workers download it from their gateway at boot, so upgrading gleaner replaces workers without rebuilding images. */
+            gleaner?: string | null;
             private_ip?: string | null;
             /** Format: date-time */
             launched_at: string;
@@ -1012,9 +1067,44 @@ export interface components {
             size: number;
             /** Format: date-time */
             uploaded_at: string;
+            /** @description Repository it was imported from, such as `registry.cn-hangzhou.aliyuncs.com/team/turnstile`. Missing for uploaded files. */
+            source?: string;
+            /** @description The image as given to the import, with its tag or digest. */
+            source_image?: string;
+            /** @description Digest of the image that was pulled. */
+            source_digest?: string;
+        };
+        ImportRequest: {
+            /** @description Image reference, such as `registry.cn-hangzhou.aliyuncs.com/team/turnstile:v3` or `nginx@sha256:...`. Without a registry it is Docker Hub. */
+            image: string;
+            /** @description Registry user. Leave both empty for public images. */
+            username?: string;
+            /** @description Registry password or token, used for this pull only and not stored. */
+            password?: string;
+        };
+        ImportJob: {
+            name: string;
+            image: string;
+            /** @enum {string} */
+            state: "importing" | "done" | "failed";
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /**
+             * Format: int64
+             * @description Bytes written so far.
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Compressed size of the image's config and layers, 0 until the manifest is read. The finished file is slightly larger.
+             */
+            total: number;
+            error?: string;
         };
         /** @enum {string} */
-        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.deployed" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
+        EventType: "instance.launched" | "instance.registered" | "instance.ready" | "instance.deployed" | "instance.redeploying" | "instance.redeployed" | "deploy.failed" | "artifact.uploaded" | "artifact.import_failed" | "instance.reclaim_notice" | "instance.draining" | "instance.terminated" | "instance.register_timeout" | "instance.launch_failed" | "recovery.completed" | "gateway.online" | "gateway.lost" | "gateway.launched" | "gateway.enrolled" | "gateway.released" | "gateway.renewal_changed" | "gateway.updated" | "gateway.maintenance_failed" | "region.network_ready" | "region.setup_failed" | "image.build_started" | "image.build_progress" | "image.built" | "image.deleted" | "plan.changed" | "budget.cap_hit" | "settings.changed" | "rollout.started" | "rollout.completed" | "control.paused" | "control.resumed";
         Event: {
             /** @description Monotonic. Sorting by ID equals sorting by time. */
             id: string;
@@ -1897,6 +1987,58 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
+    importArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Import started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ImportJob"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
     putArtifact: {
         parameters: {
             query?: never;
@@ -2655,7 +2797,8 @@ export const workloadStatusReplicasReplicaValues: ReadonlyArray<FlattenedDeepReq
 export const candidateArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["arch"]> = ["amd64", "arm64"];
 export const candidateStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Candidate"]["status"]> = ["measured", "benchmarking", "unmeasured", "excluded"];
 export const planItemsReplicaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Plan"]["items"]["replica"]> = ["A", "B"];
-export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.deployed", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
+export const importJobStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportJob"]["state"]> = ["importing", "done", "failed"];
+export const eventTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EventType"]> = ["instance.launched", "instance.registered", "instance.ready", "instance.deployed", "instance.redeploying", "instance.redeployed", "deploy.failed", "artifact.uploaded", "artifact.import_failed", "instance.reclaim_notice", "instance.draining", "instance.terminated", "instance.register_timeout", "instance.launch_failed", "recovery.completed", "gateway.online", "gateway.lost", "gateway.launched", "gateway.enrolled", "gateway.released", "gateway.renewal_changed", "gateway.updated", "gateway.maintenance_failed", "region.network_ready", "region.setup_failed", "image.build_started", "image.build_progress", "image.built", "image.deleted", "plan.changed", "budget.cap_hit", "settings.changed", "rollout.started", "rollout.completed", "control.paused", "control.resumed"];
 export const eventSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]["severity"]> = ["info", "warning", "critical"];
 export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MetricName"]> = ["capacity", "in_flight", "throughput", "p95_ms", "error_rate", "rejected", "cpu_percent", "memory_used_gib", "instances", "spend_per_hour", "reclaims", "recovery_seconds"];
 export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["mode"]> = ["managed", "external"];
