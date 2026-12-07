@@ -478,6 +478,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/drivers/{driver}/regions/{region}/gateway-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price of a managed gateway before buying it
+         * @description Asks the cloud what the subscription gateway would cost. Works for regions that are not enabled yet. Quotes are cached for an hour.
+         */
+        get: operations["getGatewayPrice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{driver}/price-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Spot prices of every region of a driver, cheapest first
+         * @description Covers every region the account can use, enabled or not, and the instance types in
+         *     the driver config. Spot prices are read in the background and kept for an hour: the
+         *     first call returns no regions and `refreshing: true`; poll until `refreshing` is
+         *     false. Gateway prices are added when `gateway_instance_type` is given.
+         */
+        get: operations["comparePrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/regions": {
         parameters: {
             query?: never;
@@ -1010,8 +1053,71 @@ export interface components {
             memory_gib: number;
             /** @enum {string} */
             arch: "amd64" | "arm64";
+            /** @description Spot price per instance-hour. */
             price_per_hour: number;
             currency: string;
+            /** @description Recent spot interruption rate reported by the cloud, 0.03 meaning 3%. Null when the cloud gives none for this zone and type. */
+            interruption_rate: number | null;
+        };
+        /** @description Price of a subscription gateway. Public traffic is billed separately by volume and is not included. */
+        GatewayQuote: {
+            /** @description Charged when the gateway is bought, for `period_months`. */
+            first_payment: number;
+            /** @description Charged every month after the first period. */
+            monthly_renewal: number;
+            currency: string;
+        };
+        GatewayPrice: components["schemas"]["GatewayQuote"] & {
+            driver: string;
+            region: string;
+            instance_type: string;
+            period_months: number;
+            public_bandwidth_mbps: number;
+            /**
+             * Format: date-time
+             * @description When the cloud was asked; quotes are cached for an hour.
+             */
+            as_of: string;
+        };
+        /** @description The cheapest zone of one instance type in a region. */
+        OfferingPrice: {
+            instance_type: string;
+            zone: string;
+            cpu: number;
+            memory_gib: number;
+            /** @enum {string} */
+            arch: "amd64" | "arm64";
+            price_per_hour: number;
+            price_per_vcpu_hour: number;
+            price_per_gib_hour: number;
+            currency: string;
+            interruption_rate: number | null;
+        };
+        RegionPrice: {
+            region: string;
+            /** @description The region is already enabled in the settings. */
+            enabled: boolean;
+            /** @description The offering with the lowest price per vCPU-hour, null when the region has none. */
+            cheapest: components["schemas"]["OfferingPrice"] | null;
+            /** @description Cheapest zone per instance type, sorted by price per vCPU-hour. */
+            offerings: components["schemas"]["OfferingPrice"][];
+            /** @description Why the region's prices could not be read, empty when they could. */
+            error: string;
+            /** @description Gateway price, only when `gateway_instance_type` was given and the quote succeeded. */
+            gateway: components["schemas"]["GatewayQuote"] | null;
+            gateway_error: string;
+        };
+        PriceComparison: {
+            driver: string;
+            /**
+             * Format: date-time
+             * @description When the spot prices were read. Null before the first read has finished.
+             */
+            as_of: string | null;
+            /** @description Prices are being read in the background; poll again in a few seconds. */
+            refreshing: boolean;
+            /** @description Regions with prices first, cheapest per vCPU-hour first. */
+            regions: components["schemas"]["RegionPrice"][];
         };
     };
     responses: {
@@ -1754,6 +1860,70 @@ export interface operations {
             "5XX": components["responses"]["Error"];
         };
     };
+    getGatewayPrice: {
+        parameters: {
+            query: {
+                instance_type: string;
+                period_months: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 24 | 36;
+                public_bandwidth_mbps: number;
+            };
+            header?: never;
+            path: {
+                driver: string;
+                region: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayPrice"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    comparePrices: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated instance types to keep. */
+                instance_types?: string;
+                min_cpu?: number;
+                arch?: "amd64" | "arm64";
+                /** @description Quote a managed gateway of this type in every region that has prices. */
+                gateway_instance_type?: string;
+                /** @description Required with `gateway_instance_type`. */
+                gateway_period_months?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 24 | 36;
+                /** @description Required with `gateway_instance_type`. */
+                gateway_bandwidth_mbps?: number;
+            };
+            header?: never;
+            path: {
+                driver: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceComparison"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
     listRegions: {
         parameters: {
             query?: never;
@@ -1816,6 +1986,9 @@ type ReadonlyArray<T> = [
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const pathsCostGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/cost"]["get"]["parameters"]["query"]["group_by"]> = ["day", "region", "instance_type", "workload"];
 export const pathsMetricsGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/metrics"]["get"]["parameters"]["query"]["group_by"]> = ["region", "instance_type", "workload", "gateway"];
+export const pathsDriversDriverRegionsRegionGatewayPriceGetParametersQueryPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/gateway-price"]["get"]["parameters"]["query"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
+export const pathsDriversDriverPriceComparisonGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64"];
+export const pathsDriversDriverPriceComparisonGetParametersQueryGateway_period_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["gateway_period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const alertSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["severity"]> = ["warning", "critical"];
 export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_expiring", "gateway_maintenance"];
 export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "provisioning"];
@@ -1832,3 +2005,4 @@ export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const regionGatewayPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const regionStatusGateway_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionStatus"]["gateway_mode"]> = ["managed", "external"];
 export const offeringArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Offering"]["arch"]> = ["amd64", "arm64"];
+export const offeringPriceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OfferingPrice"]["arch"]> = ["amd64", "arm64"];

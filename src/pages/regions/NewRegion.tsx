@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { useApi } from '../../app/session'
 import { Button, Dialog, ErrorNote, Field, NumberInput, Select } from '../../components/ui'
 import { regionGatewayPeriod_monthsValues } from '../../api/schema'
-import { formatNumber } from '../../lib/format'
+import { formatMoney, formatNumber, formatTime } from '../../lib/format'
 import { SaveReview, useSettingsDraft } from '../settings/draft'
 
 type GatewayMode = 'managed' | 'external'
@@ -19,9 +20,14 @@ export function NewRegion() {
   const api = useApi()
   const draft = useSettingsDraft()
 
-  const [open, setOpen] = useState(false)
+  // 比价页跳过来时带 ?new=driver/region, 直接打开并选好地域
+  const [params, setParams] = useSearchParams()
+  const preset = params.get('new')
+  const [open, setOpen] = useState(preset !== null)
   const [reviewing, setReviewing] = useState(false)
-  const [target, setTarget] = useState('')
+  // 原生 dialog 关闭时总会触发 onClose, 进入确认时用它跳过一次重置
+  const proceeding = useRef(false)
+  const [target, setTarget] = useState(preset ?? '')
   const [mode, setMode] = useState<GatewayMode>('managed')
   const [gatewayType, setGatewayType] = useState('')
   const [bandwidth, setBandwidth] = useState<number | null>(5)
@@ -58,20 +64,48 @@ export function NewRegion() {
     .filter((key) => !configured.has(key))
     .sort()
 
-  const ready = target !== '' && (maxInstances ?? 0) > 0 && (effectiveMode === 'external' || (gatewayType !== '' && (bandwidth ?? 0) >= 1 && period !== null))
 
-  const close = () => {
+  const quoteReady = target !== '' && effectiveMode === 'managed' && gatewayType !== '' && period !== null && (bandwidth ?? 0) >= 1
+  const quote = useQuery({
+    queryKey: ['gateway-price', driverName, regionName, gatewayType, period, bandwidth],
+    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/gateway-price', {
+      params: {
+        path: { driver: driverName, region: regionName },
+        query: { instance_type: gatewayType, period_months: period!, public_bandwidth_mbps: bandwidth! },
+      },
+    })),
+    enabled: quoteReady,
+  })
+
+  const ready = target !== '' && (maxInstances ?? 0) > 0 && (effectiveMode === 'external' || (quoteReady && quote.data !== undefined))
+
+  const quoteNote = quote.data && (
+    <div className="rounded-lg border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm text-ink">
+      <div>{t('regions.quote', { first: formatMoney(quote.data.first_payment, quote.data.currency), term: t('regions.months', { count: quote.data.period_months }), monthly: formatMoney(quote.data.monthly_renewal, quote.data.currency) })}</div>
+      <div className="mt-0.5 text-xs text-ink-muted">{t('regions.quoteNote', { time: formatTime(quote.data.as_of) })}</div>
+    </div>
+  )
+
+  // 进入保存确认时保留选择, 确认框里还要显示报价
+  const close = (keep: boolean) => {
+    if (params.has('new')) {
+      const next = new URLSearchParams(params)
+      next.delete('new')
+      setParams(next, { replace: true })
+    }
     setOpen(false)
-    setTarget('')
-    setGatewayType('')
-    setPeriod(null)
+    if (!keep) {
+      setTarget('')
+      setGatewayType('')
+      setPeriod(null)
+    }
   }
 
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)}>{t('regions.new')}</Button>
 
-      <Dialog open={open} title={t('regions.new')} onClose={close}>
+      <Dialog open={open} title={t('regions.new')} onClose={() => { if (proceeding.current) { proceeding.current = false } else { close(false) } }}>
         <div className="flex flex-col gap-4">
           <Field label={t('common.region')}>
             <Select value={target} onChange={(e) => { setTarget(e.target.value); setGatewayType('') }}>
@@ -123,7 +157,10 @@ export function NewRegion() {
                 </Select>
               </Field>
               {offerings.error && <div className="sm:col-span-2"><ErrorNote error={offerings.error} /></div>}
-              <div className="rounded-lg border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm text-ink sm:col-span-2">{t('regions.chargeWarning')}</div>
+              {quote.error && <div className="sm:col-span-2"><ErrorNote error={quote.error} /></div>}
+              {quoteReady && quote.isPending && <div className="text-sm text-ink-muted sm:col-span-2">{t('regions.quoting')}</div>}
+              {quoteNote && <div className="fresh-in sm:col-span-2">{quoteNote}</div>}
+              <div className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink-secondary sm:col-span-2">{t('regions.chargeWarning')}</div>
             </div>
           )}
 
@@ -135,7 +172,7 @@ export function NewRegion() {
         </div>
 
         <div className="mt-6 flex justify-end gap-2">
-          <Button onClick={close}>{t('common.cancel')}</Button>
+          <Button onClick={() => close(false)}>{t('common.cancel')}</Button>
           <Button
             variant="primary"
             disabled={!ready || draft.draft === undefined}
@@ -154,7 +191,8 @@ export function NewRegion() {
                     : { mode: 'external' },
                 })
               })
-              close()
+              proceeding.current = true
+              close(true)
               setReviewing(true)
             }}
           >
@@ -163,7 +201,7 @@ export function NewRegion() {
         </div>
       </Dialog>
 
-      <SaveReview draft={draft} open={reviewing} onClose={() => { setReviewing(false); draft.reset() }} />
+      <SaveReview draft={draft} open={reviewing} onClose={() => { setReviewing(false); draft.reset(); close(false) }} extra={effectiveMode === 'managed' ? quoteNote : undefined} />
     </>
   )
 }

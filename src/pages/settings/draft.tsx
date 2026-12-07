@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ApiError, unwrap, type Schemas } from '../../api/client'
@@ -154,7 +154,7 @@ export function ChangeList({ changes }: { changes: { path: string; old?: unknown
 /**
  * 保存前的确认框: 列出改动, 涉及调度时先预览方案和每小时花费。
  */
-export function SaveReview({ draft, open, onClose }: { draft: SettingsDraft; open: boolean; onClose: () => void }) {
+export function SaveReview({ draft, open, onClose, extra }: { draft: SettingsDraft; open: boolean; onClose: () => void; extra?: ReactNode }) {
   const { t } = useTranslation()
   const api = useApi()
   const body = draft.draft === undefined ? null : settingsBody(draft.draft)
@@ -174,6 +174,7 @@ export function SaveReview({ draft, open, onClose }: { draft: SettingsDraft; ope
   return (
     <Dialog open={open} title={t('settings.review')} onClose={close} wide>
       <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
+        {extra}
         <div>
           <h3 className="mb-2 text-sm font-semibold">{t('settings.yourChanges', { count: draft.changes.length })}</h3>
           <ChangeList changes={draft.changes} />
