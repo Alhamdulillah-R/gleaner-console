@@ -268,6 +268,10 @@ export const zh: Messages = {
     totalSlots: '槽位',
     perSlot: '每槽小时',
     infeasible: '凑不够',
+    replicas: '{{name}} 需要：',
+    replicaSlots_one: '{{replica}} 副本 {{count}} 槽',
+    replicaSlots_other: '{{replica}} 副本 {{count}} 槽',
+    replicaBHint: 'B 副本和 A 放在不同地域。',
   },
   machines: {
     describe: 'brain 开 worker 时能用哪些机器。每条规则按（可用区, 机型）逐条判定。',

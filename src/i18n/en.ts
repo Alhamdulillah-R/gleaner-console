@@ -266,6 +266,10 @@ export const en = {
     totalSlots: 'Slots',
     perSlot: 'Per slot-hour',
     infeasible: 'Does not fit',
+    replicas: '{{name}} needs:',
+    replicaSlots_one: 'replica {{replica}}: {{count}} slot',
+    replicaSlots_other: 'replica {{replica}}: {{count}} slots',
+    replicaBHint: 'Replica B runs in a different region from A.',
   },
   machines: {
     describe: 'Which machines the brain may launch workers on. Each rule is checked per zone and instance type.',

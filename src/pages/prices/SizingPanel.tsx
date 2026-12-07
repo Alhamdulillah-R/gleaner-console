@@ -24,6 +24,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
   const [slots, setSlots] = useState<number | null>(8)
   const [maxInstances, setMaxInstances] = useState<number | null>(20)
   const [request, setRequest] = useState<SizingRequest | null>(null)
+  const [picked, setPicked] = useState('')
 
   const ready = driver !== '' && (cpu ?? 0) > 0 && (memory ?? 0) > 0 && (slots ?? 0) > 0 && (maxInstances ?? 0) > 0
 
@@ -35,11 +36,17 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
     refetchInterval: (query) => (query.state.data?.refreshing ? 3000 : false),
   })
 
+  // A 副本的槽位数是 target_concurrency, B 副本是它乘 replica_b_peak_share 向上取整
+  const pickedWorkload = workloads.find((item) => item.name === picked)
+  const slotsA = pickedWorkload?.target_concurrency ?? 0
+  const slotsB = pickedWorkload ? Math.ceil(pickedWorkload.target_concurrency * pickedWorkload.replica_b_peak_share) : 0
+
   const fillFrom = (name: string) => {
     const workload = workloads.find((item) => item.name === name)
     if (workload === undefined) {
       return
     }
+    setPicked(name)
     setCpu(workload.cpu_per_slot)
     setMemory(workload.memory_gib_per_slot)
     setSlots(workload.target_concurrency)
@@ -51,7 +58,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
       <div className="grid grid-cols-2 gap-4 md:flex md:flex-wrap md:items-end">
         {workloads.length > 0 && (
           <Field label={t('sizing.fromWorkload')}>
-            <Select value="" onChange={(e) => fillFrom(e.target.value)}>
+            <Select value={picked} onChange={(e) => fillFrom(e.target.value)}>
               <option value="" disabled>{t('sizing.pickWorkload')}</option>
               {workloads.map((workload) => <option key={workload.name} value={workload.name}>{workload.name}</option>)}
             </Select>
@@ -85,6 +92,14 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
           {t('sizing.run')}
         </Button>
       </div>
+      {pickedWorkload && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+          <span>{t('sizing.replicas', { name: pickedWorkload.name })}</span>
+          <Button variant={slots === slotsA ? 'default' : 'ghost'} className="px-2 py-1 text-xs" onClick={() => setSlots(slotsA)}>{t('sizing.replicaSlots', { replica: 'A', count: slotsA })}</Button>
+          {slotsB > 0 && <Button variant={slots === slotsB ? 'default' : 'ghost'} className="px-2 py-1 text-xs" onClick={() => setSlots(slotsB)}>{t('sizing.replicaSlots', { replica: 'B', count: slotsB })}</Button>}
+          {slotsB > 0 && <span className="text-ink-muted">{t('sizing.replicaBHint')}</span>}
+        </div>
+      )}
       <p className="mt-2 text-xs text-ink-muted">{regions.length === 0 ? t('sizing.regionsDefault') : t('sizing.regionsPicked', { count: regions.length })}</p>
 
       {request !== null && (
