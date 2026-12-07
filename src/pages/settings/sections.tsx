@@ -4,25 +4,25 @@ import { useTranslation } from 'react-i18next'
 import { unwrap } from '../../api/client'
 import { regionGatewayPeriod_monthsValues } from '../../api/schema'
 import { useApi } from '../../app/session'
-import { Button, Empty, ErrorNote, Field, Input, Loaded, NumberInput, Select, Table, Textarea } from '../../components/ui'
-import { formatMoney, formatNumber } from '../../lib/format'
+import { machinePolicyArchValues, machinePolicyFamily_levelsValues } from '../../api/schema'
+import { Button, Empty, ErrorNote, Field, Input, NumberInput, Select, Table, Textarea } from '../../components/ui'
+import { useGatewayTypes } from '../regions/gatewayTypes'
 import type { SettingsDraft } from './draft'
 
 type SectionProps = { draft: SettingsDraft }
 
 /**
- * 地域设置表; withTypes 为 true 时可以展开选允许的机型。
+ * 地域设置表; full 为 true 时带 gateway 设置和增删地域。
  */
-export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: boolean }) {
+export function RegionsEditor({ draft, full }: SectionProps & { full: boolean }) {
   const { t } = useTranslation()
   const api = useApi()
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [adding, setAdding] = useState('')
 
   const drivers = useQuery({
     queryKey: ['drivers'],
     queryFn: () => unwrap(api.GET('/drivers')),
-    enabled: withTypes,
+    enabled: full,
   })
 
   const regions = draft.draft?.regions ?? []
@@ -42,9 +42,8 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
               <th>{t('settings.preferenceWeight')}</th>
               <th>{t('settings.maxInstances')}</th>
               <th>{t('settings.maxSpotPrice')}</th>
-              {withTypes && <th>{t('settings.gatewayMode')}</th>}
-              {withTypes && <th>{t('settings.instanceTypes')}</th>}
-              {withTypes && <th />}
+              {full && <th>{t('settings.gatewayMode')}</th>}
+              {full && <th />}
             </tr>
           </thead>
           <tbody>
@@ -55,10 +54,8 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
                   key={key}
                   draft={draft}
                   index={index}
-                  withTypes={withTypes}
+                  full={full}
                   managedAllowed={(drivers.data?.items ?? []).some((driver) => driver.name === region.driver && driver.managed_regions)}
-                  expanded={expanded === key}
-                  onToggle={() => setExpanded(expanded === key ? null : key)}
                 />
               )
             })}
@@ -66,7 +63,7 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
         </Table>
       )}
 
-      {withTypes && (
+      {full && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <Field label={t('settings.addRegion')}>
             <Select value={adding} onChange={(e) => setAdding(e.target.value)}>
@@ -86,7 +83,6 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
                   enabled: true,
                   preference_weight: 1,
                   max_instances: 0,
-                  instance_types: [],
                   max_spot_price: null,
                 })
               })
@@ -101,79 +97,58 @@ export function RegionsEditor({ draft, withTypes }: SectionProps & { withTypes: 
   )
 }
 
-function RegionRow({ draft, index, withTypes, managedAllowed, expanded, onToggle }: SectionProps & {
-  index: number
-  withTypes: boolean
-  managedAllowed: boolean
-  expanded: boolean
-  onToggle: () => void
-}) {
+function RegionRow({ draft, index, full, managedAllowed }: SectionProps & { index: number; full: boolean; managedAllowed: boolean }) {
   const { t } = useTranslation()
   const region = draft.draft!.regions[index]
 
   return (
-    <>
-      <tr>
-        <td className="whitespace-nowrap">{region.driver}/{region.region}</td>
+    <tr>
+      <td className="whitespace-nowrap">{region.driver}/{region.region}</td>
+      <td>
+        <input
+          type="checkbox"
+          checked={region.enabled}
+          onChange={(e) => draft.update((next) => { next.regions[index].enabled = e.target.checked })}
+        />
+      </td>
+      <td>
+        <NumberInput
+          className="w-24"
+          value={region.preference_weight}
+          step={0.1}
+          min={0}
+          onChange={(value) => draft.update((next) => { next.regions[index].preference_weight = value ?? 0 })}
+        />
+      </td>
+      <td>
+        <NumberInput
+          className="w-24"
+          value={region.max_instances}
+          min={0}
+          onChange={(value) => draft.update((next) => { next.regions[index].max_instances = value ?? 0 })}
+        />
+      </td>
+      <td>
+        <NumberInput
+          className="w-28"
+          value={region.max_spot_price ?? null}
+          nullable
+          step={0.001}
+          min={0}
+          onChange={(value) => draft.update((next) => { next.regions[index].max_spot_price = value })}
+        />
+      </td>
+      {full && (
         <td>
-          <input
-            type="checkbox"
-            checked={region.enabled}
-            onChange={(e) => draft.update((next) => { next.regions[index].enabled = e.target.checked })}
-          />
+          <GatewayEditor draft={draft} index={index} managedAllowed={managedAllowed} />
         </td>
-        <td>
-          <NumberInput
-            className="w-24"
-            value={region.preference_weight}
-            step={0.1}
-            min={0}
-            onChange={(value) => draft.update((next) => { next.regions[index].preference_weight = value ?? 0 })}
-          />
-        </td>
-        <td>
-          <NumberInput
-            className="w-24"
-            value={region.max_instances}
-            min={0}
-            onChange={(value) => draft.update((next) => { next.regions[index].max_instances = value ?? 0 })}
-          />
-        </td>
-        <td>
-          <NumberInput
-            className="w-28"
-            value={region.max_spot_price ?? null}
-            nullable
-            step={0.001}
-            min={0}
-            onChange={(value) => draft.update((next) => { next.regions[index].max_spot_price = value })}
-          />
-        </td>
-        {withTypes && (
-          <td>
-            <GatewayEditor draft={draft} index={index} managedAllowed={managedAllowed} />
-          </td>
-        )}
-        {withTypes && (
-          <td className="text-xs text-ink-secondary">
-            {region.instance_types.length === 0 ? t('settings.allTypes') : region.instance_types.join(', ')}
-          </td>
-        )}
-        {withTypes && (
-          <td className="whitespace-nowrap text-right">
-            <Button variant="ghost" onClick={onToggle}>{expanded ? t('common.close') : t('settings.pickTypes')}</Button>
-            <Button variant="ghost" className="text-status-critical" onClick={() => draft.update((next) => { next.regions.splice(index, 1) })}>{t('common.remove')}</Button>
-          </td>
-        )}
-      </tr>
-      {withTypes && expanded && (
-        <tr>
-          <td colSpan={8} className="bg-plane">
-            <OfferingPicker draft={draft} index={index} />
-          </td>
-        </tr>
       )}
-    </>
+      {full && (
+        <td className="whitespace-nowrap text-right">
+          <Button variant="ghost" className="text-status-critical" onClick={() => draft.update((next) => { next.regions.splice(index, 1) })}>{t('common.remove')}</Button>
+        </td>
+      )}
+    </tr>
   )
 }
 
@@ -182,17 +157,11 @@ function RegionRow({ draft, index, withTypes, managedAllowed, expanded, onToggle
  */
 function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index: number; managedAllowed: boolean }) {
   const { t } = useTranslation()
-  const api = useApi()
   const region = draft.draft!.regions[index]
   const managed = region.gateway.mode === 'managed'
   const wasManaged = (draft.base?.regions ?? []).some((item) => item.driver === region.driver && item.region === region.region && item.gateway.mode === 'managed')
 
-  const offerings = useQuery({
-    queryKey: ['offerings', region.driver, region.region],
-    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/offerings', { params: { path: { driver: region.driver, region: region.region } } })),
-    enabled: managed,
-  })
-  const types = [...new Set((offerings.data?.items ?? []).map((offering) => offering.instance_type))].sort()
+  const { offerings, types } = useGatewayTypes(region.driver, region.region, managed)
 
   return (
     <div className="flex min-w-48 flex-col gap-1.5">
@@ -216,7 +185,7 @@ function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index:
             onChange={(e) => draft.update((next) => { next.regions[index].gateway.instance_type = e.target.value })}
           >
             <option value="" disabled>{t('settings.gatewayType')}</option>
-            {[...new Set([...types, region.gateway.instance_type ?? ''])].filter((type) => type !== '').map((type) => <option key={type} value={type}>{type}</option>)}
+            {[...new Set([...types.map((offering) => offering.instance_type), region.gateway.instance_type ?? ''])].filter((type) => type !== '').map((type) => <option key={type} value={type}>{type}</option>)}
           </Select>
           <div className="flex items-center gap-1.5 text-xs text-ink-muted">
             <NumberInput
@@ -239,61 +208,6 @@ function GatewayEditor({ draft, index, managedAllowed }: SectionProps & { index:
         </>
       )}
     </div>
-  )
-}
-
-function OfferingPicker({ draft, index }: SectionProps & { index: number }) {
-  const { t } = useTranslation()
-  const api = useApi()
-  const region = draft.draft!.regions[index]
-
-  const offerings = useQuery({
-    queryKey: ['offerings', region.driver, region.region],
-    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/offerings', { params: { path: { driver: region.driver, region: region.region } } })),
-  })
-
-  return (
-    <Loaded query={offerings}>
-      {(data) => {
-        // 同一机型在多个可用区各有一行, 按机型合并, 价格取最低
-        const byType = new Map<string, (typeof data.items)[number]>()
-        for (const offering of data.items) {
-          const known = byType.get(offering.instance_type)
-          if (known === undefined || offering.price_per_hour < known.price_per_hour) {
-            byType.set(offering.instance_type, offering)
-          }
-        }
-        const types = [...byType.values()].sort((a, b) => a.price_per_hour - b.price_per_hour)
-
-        return (
-          <div>
-            <p className="mb-2 text-xs text-ink-muted">{t('settings.typesHint')}</p>
-            <div className="grid max-h-72 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
-              {types.map((offering) => (
-                <label key={offering.instance_type} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={region.instance_types.includes(offering.instance_type)}
-                    onChange={(e) => draft.update((next) => {
-                      const list = next.regions[index].instance_types
-                      if (e.target.checked) {
-                        list.push(offering.instance_type)
-                      } else {
-                        list.splice(list.indexOf(offering.instance_type), 1)
-                      }
-                    })}
-                  />
-                  <span className="font-mono">{offering.instance_type}</span>
-                  <span className="text-xs text-ink-muted">
-                    {offering.cpu}C {formatNumber(offering.memory_gib)}G {offering.arch} · {t(`enum.familyLevel.${offering.family_level ?? 'unknown'}`)} · {formatMoney(offering.price_per_hour, offering.currency, 4)}/h
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-        )
-      }}
-    </Loaded>
   )
 }
 
@@ -518,5 +432,78 @@ export function GatewaySection({ draft }: SectionProps) {
         onChange={(lines) => draft.update((next) => { next.gateway.relay_cache_allowlist = lines })}
       />
     </Field>
+  )
+}
+
+/**
+ * 选机规则: brain 开 worker 时能用哪些机型, 按（可用区, 机型）逐条判定。
+ */
+export function MachinesSection({ draft }: SectionProps) {
+  const { t } = useTranslation()
+  const machines = draft.draft!.machines
+  const set = (edit: (target: typeof machines) => void) => draft.update((next) => edit(next.machines))
+
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-sm text-ink-secondary">{t('machines.describe')}</p>
+
+      <Field label={t('machines.levels')} hint={t('machines.levelsHint')}>
+        <div className="flex flex-wrap gap-4">
+          {machinePolicyFamily_levelsValues.map((level) => (
+            <label key={level} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={machines.family_levels.includes(level)}
+                onChange={(e) => set((target) => {
+                  if (e.target.checked) {
+                    target.family_levels.push(level)
+                  } else {
+                    target.family_levels.splice(target.family_levels.indexOf(level), 1)
+                  }
+                })}
+              />
+              {t(`enum.familyLevel.${level}`)}
+            </label>
+          ))}
+        </div>
+      </Field>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label={t('prices.arch')}>
+          <Select value={machines.arch} onChange={(e) => set((target) => { target.arch = e.target.value as typeof machines.arch })}>
+            {machinePolicyArchValues.map((arch) => <option key={arch} value={arch}>{arch === '' ? t('machines.any') : arch}</option>)}
+          </Select>
+        </Field>
+        <Field label={t('prices.minCpu')}>
+          <NumberInput value={machines.min_cpu} min={0} onChange={(value) => set((target) => { target.min_cpu = value ?? 0 })} />
+        </Field>
+        <Field label={t('prices.maxCpu')} hint={t('machines.maxCpuHint')}>
+          <NumberInput value={machines.max_cpu} min={0} onChange={(value) => set((target) => { target.max_cpu = value ?? 0 })} />
+        </Field>
+        <Field label={t('machines.maxRate')} hint={t('machines.maxRateHint')}>
+          <NumberInput
+            value={machines.max_interruption_rate === null ? null : Math.round(machines.max_interruption_rate * 1000) / 10}
+            nullable
+            min={0}
+            step={0.5}
+            onChange={(value) => set((target) => { target.max_interruption_rate = value === null ? null : value / 100 })}
+          />
+        </Field>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-[13px] font-medium text-ink-secondary">{t('machines.list')}</span>
+        <div className="flex flex-wrap gap-4">
+          {(['deny', 'allow'] as const).map((mode) => (
+            <label key={mode} className="flex items-center gap-2 text-sm">
+              <input type="radio" name="list-mode" checked={machines.list_mode === mode} onChange={() => set((target) => { target.list_mode = mode })} />
+              {t(`machines.mode.${mode}`)}
+            </label>
+          ))}
+        </div>
+        <LinesInput value={machines.list} onChange={(lines) => set((target) => { target.list = lines })} rows={5} />
+        <span className="text-xs text-ink-muted">{t(`machines.listHint.${machines.list_mode}`)}</span>
+      </div>
+    </div>
   )
 }

@@ -8,6 +8,7 @@ import { Button, Dialog, ErrorNote, Field, NumberInput, Select } from '../../com
 import { regionGatewayPeriod_monthsValues } from '../../api/schema'
 import { formatMoney, formatNumber, formatTime } from '../../lib/format'
 import { SaveReview, useSettingsDraft } from '../settings/draft'
+import { useGatewayTypes } from './gatewayTypes'
 
 type GatewayMode = 'managed' | 'external'
 type PeriodMonths = (typeof regionGatewayPeriod_monthsValues)[number]
@@ -45,18 +46,7 @@ export function NewRegion() {
   const managedAllowed = driver?.managed_regions === true
   const effectiveMode: GatewayMode = managedAllowed ? mode : 'external'
 
-  const offerings = useQuery({
-    queryKey: ['offerings', driverName, regionName],
-    queryFn: () => unwrap(api.GET('/drivers/{driver}/regions/{region}/offerings', { params: { path: { driver: driverName, region: regionName } } })),
-    enabled: open && target !== '' && effectiveMode === 'managed',
-  })
-
-  // 同一机型多个可用区各一行, 按机型去重, 按核数和内存排; offerings 的价格是 spot 价, 不是 gateway 的费用, 不显示
-  const byType = new Map<string, NonNullable<typeof offerings.data>['items'][number]>()
-  for (const offering of offerings.data?.items ?? []) {
-    byType.set(offering.instance_type, offering)
-  }
-  const types = [...byType.values()].sort((a, b) => a.cpu - b.cpu || a.memory_gib - b.memory_gib)
+  const { offerings, types } = useGatewayTypes(driverName, regionName, open && target !== '' && effectiveMode === 'managed')
 
   const configured = new Set((draft.base?.regions ?? []).map((region) => `${region.driver}/${region.region}`))
   const choices = (drivers.data?.items ?? [])
@@ -184,7 +174,6 @@ export function NewRegion() {
                   enabled: true,
                   preference_weight: 1,
                   max_instances: maxInstances ?? 1,
-                  instance_types: [],
                   max_spot_price: null,
                   gateway: effectiveMode === 'managed'
                     ? { mode: 'managed', instance_type: gatewayType, public_bandwidth_mbps: bandwidth ?? 1, period_months: period ?? undefined }

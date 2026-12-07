@@ -7,9 +7,9 @@ import { useApi } from '../../app/session'
 import { Button, Card, Dialog, Empty, ErrorNote, Field, Input, Loaded, PageHeader, Table, Tabs } from '../../components/ui'
 import { formatTime } from '../../lib/format'
 import { ChangeList, ConflictNote, SaveReview, useSettingsDraft } from './draft'
-import { BudgetSection, GatewaySection, ImagesSection, PlacementSection, RegionsEditor, WorkloadsSection } from './sections'
+import { BudgetSection, GatewaySection, ImagesSection, MachinesSection, PlacementSection, RegionsEditor, WorkloadsSection } from './sections'
 
-const tabs = ['regions', 'budget', 'placement', 'workloads', 'images', 'gateway', 'history', 'tokens'] as const
+const tabs = ['regions', 'machines', 'budget', 'placement', 'workloads', 'images', 'gateway', 'history', 'tokens'] as const
 type Tab = (typeof tabs)[number]
 
 /**
@@ -52,7 +52,8 @@ export function SettingsPage() {
           <Loaded query={draft.query}>
             {() => draft.draft === undefined ? null : (
               <>
-                {tab === 'regions' && <RegionsEditor draft={draft} withTypes />}
+                {tab === 'regions' && <RegionsEditor draft={draft} full />}
+                {tab === 'machines' && <MachinesSection draft={draft} />}
                 {tab === 'budget' && <BudgetSection draft={draft} />}
                 {tab === 'placement' && <PlacementSection draft={draft} />}
                 {tab === 'workloads' && <WorkloadsSection draft={draft} />}

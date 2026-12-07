@@ -97,7 +97,7 @@ export function PlacementPage() {
         <Loaded query={draft.query}>
           {() => draft.draft === undefined ? null : (
             <div className="flex flex-col gap-4">
-              <RegionsEditor draft={draft} withTypes={false} />
+              <RegionsEditor draft={draft} full={false} />
               <div className="flex flex-wrap gap-4">
                 <Field label={t('settings.stabilityWeight')} hint={t('settings.stabilityWeightHint')}>
                   <NumberInput

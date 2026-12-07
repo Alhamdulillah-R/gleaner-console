@@ -466,8 +466,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Instance types and current spot prices in one region
-         * @description Used by the settings form to pick allowed instance types.
+         * Spot offerings of every zone in one region
+         * @description Every zone and spot instance type the cloud sells in the region, whether or not
+         *     the brain may launch it; `launchable` says if it would. Filters default to the
+         *     `machines` settings. The catalog and prices are read in the background and kept for
+         *     an hour, so the first call may return few items with `refreshing: true`; poll until
+         *     `refreshing` is false.
          */
         get: operations["listOfferings"];
         put?: never;
@@ -506,11 +510,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Spot prices of every region of a driver, cheapest first
-         * @description Covers every region the account can use, enabled or not, and the instance types in
-         *     the driver config. Spot prices are read in the background and kept for an hour: the
-         *     first call returns no regions and `refreshing: true`; poll until `refreshing` is
-         *     false. Gateway prices are added when `gateway_instance_type` is given.
+         * Spot prices of chosen regions of a driver, cheapest first
+         * @description Covers the regions in `regions`, or the driver's regions in the settings, enabled or
+         *     not, and every spot instance type on sale that passes the filters. Filters default to the `machines` settings; the
+         *     allow or deny list never filters, it only sets `launchable`. Catalogs and prices are
+         *     read in the background and kept for an hour: the first calls return few prices and
+         *     `refreshing: true`; poll until `refreshing` is false. `pending_prices` counts what is
+         *     still queued. Gateway prices are added when `gateway_instance_type` is given.
          */
         get: operations["comparePrices"];
         put?: never;
@@ -609,7 +615,7 @@ export interface components {
             /** @enum {string} */
             severity: "warning" | "critical";
             /** @enum {string} */
-            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup" | "gateway_expiring" | "gateway_maintenance";
+            kind: "gateway_lost" | "register_timeout" | "budget_cap_hit" | "below_target" | "driver_error" | "region_setup" | "gateway_expiring" | "gateway_maintenance" | "instance_type_unavailable";
             message: string;
             /** Format: date-time */
             since: string;
@@ -855,6 +861,7 @@ export interface components {
             regions: components["schemas"]["RegionSettings"][];
             budget: components["schemas"]["BudgetSettings"];
             placement: components["schemas"]["PlacementSettings"];
+            machines: components["schemas"]["MachinePolicy"];
             workloads: components["schemas"]["WorkloadSettings"][];
             images: components["schemas"]["ImageSettings"][];
             gateway: components["schemas"]["GatewaySettings"];
@@ -867,8 +874,6 @@ export interface components {
             /** @description Above 1 favors the region, below 1 avoids it. */
             preference_weight: number;
             max_instances: number;
-            /** @description Allowed instance types. Empty means every type the driver offers. */
-            instance_types: string[];
             /** @description Bid cap per instance-hour. Null follows the market price. */
             max_spot_price?: number | null;
         };
@@ -959,6 +964,32 @@ export interface components {
             stability_weight: number;
             /** @description How long a new (region, instance type) runs before it gets real traffic. */
             benchmark_minutes: number;
+        };
+        /**
+         * @description Which spot offerings the brain may launch workers on. A zone's offering must pass
+         *     every condition. The price comparison and offerings list use the conditions as
+         *     default filters, and mark offerings outside the policy with `launchable: false`.
+         */
+        MachinePolicy: {
+            /** @description Levels to allow; empty allows every level, including unknown ones. */
+            family_levels: ("entry" | "enterprise" | "credit_entry")[];
+            /**
+             * @description Empty allows both.
+             * @enum {string}
+             */
+            arch: "amd64" | "arm64" | "";
+            min_cpu: number;
+            /** @description 0 means no limit; otherwise at least `min_cpu` and 2. */
+            max_cpu: number;
+            /** @description Highest recent interruption rate of the zone and type. Null means no limit. When set, offerings without a rate are not launched. */
+            max_interruption_rate: number | null;
+            /**
+             * @description `allow`: only launch what is in `list` (must not be empty). `deny`: launch anything except what is in `list`.
+             * @enum {string}
+             */
+            list_mode: "allow" | "deny";
+            /** @description Instance types (`ecs.u1-c1m1.2xlarge`) or families (`ecs.u1`). The console adds to it from the price comparison. */
+            list: string[];
         };
         WorkloadSettings: {
             name: string;
@@ -1072,6 +1103,18 @@ export interface components {
             currency: string;
             /** @description Recent spot interruption rate reported by the cloud, 0.03 meaning 3%. Null when the cloud gives none for this zone and type. */
             interruption_rate: number | null;
+            /** @description The brain would launch workers on it under the current `machines` settings. */
+            launchable?: boolean;
+            /** @description Why not, empty when `launchable` is true. Either the zone has no network gleaner can use, or the `machines` settings reject it. */
+            not_launchable_reason?: string;
+        };
+        OfferingList: {
+            /** @description Priced offerings, sorted by zone and instance type. */
+            items: components["schemas"]["Offering"][];
+            /** @description The catalog is being read, or prices are still queued; poll again in a few seconds. */
+            refreshing: boolean;
+            /** @description Instance types still waiting for a price; they appear in `items` once priced. */
+            pending_prices: number;
         };
         /** @description Price of a subscription gateway. Public traffic is billed separately by volume and is not included. */
         GatewayQuote: {
@@ -1093,7 +1136,7 @@ export interface components {
              */
             as_of: string;
         };
-        /** @description The cheapest zone of one instance type in a region. */
+        /** @description The cheapest zone of one instance type in a region; a zone the brain can launch in is preferred over a cheaper one it cannot. */
         OfferingPrice: components["schemas"]["MachineClass"] & {
             instance_type: string;
             zone: string;
@@ -1103,17 +1146,21 @@ export interface components {
             arch: "amd64" | "arm64";
             price_per_hour: number;
             price_per_vcpu_hour: number;
+            /** @description Price per hour divided by vCPUs minus the one kept for the system. */
+            price_per_usable_vcpu_hour: number;
             price_per_gib_hour: number;
             currency: string;
             interruption_rate: number | null;
+            launchable: boolean;
+            not_launchable_reason: string;
         };
         RegionPrice: {
             region: string;
             /** @description The region is already enabled in the settings. */
             enabled: boolean;
-            /** @description The offering with the lowest price per vCPU-hour, null when the region has none. */
+            /** @description The offering with the lowest price per usable vCPU-hour, null when the region has none. */
             cheapest: components["schemas"]["OfferingPrice"] | null;
-            /** @description Cheapest zone per instance type, sorted by price per vCPU-hour. */
+            /** @description Cheapest zone per instance type, sorted by price per usable vCPU-hour, at most `limit` of them. */
             offerings: components["schemas"]["OfferingPrice"][];
             /** @description Why the region's prices could not be read, empty when they could. */
             error: string;
@@ -1125,12 +1172,14 @@ export interface components {
             driver: string;
             /**
              * Format: date-time
-             * @description When the spot prices were read. Null before the first read has finished.
+             * @description The oldest catalog or price used. Null before the first catalog has been read.
              */
             as_of: string | null;
-            /** @description Prices are being read in the background; poll again in a few seconds. */
+            /** @description Catalogs are being read or prices are still queued; poll again in a few seconds. */
             refreshing: boolean;
-            /** @description Regions with prices first, cheapest per vCPU-hour first. */
+            /** @description (region, instance type) pairs still waiting for a price. */
+            pending_prices: number;
+            /** @description Regions with prices first, cheapest per usable vCPU-hour first. */
             regions: components["schemas"]["RegionPrice"][];
         };
     };
@@ -1849,7 +1898,20 @@ export interface operations {
     };
     listOfferings: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Comma-separated instance types to keep. */
+                instance_types?: string;
+                /** @description Comma-separated levels to keep, of `entry`, `enterprise` and `credit_entry`; empty keeps every level. Types whose level is unknown are dropped when levels are given. Defaults to `machines.family_levels`. */
+                family_levels?: string;
+                /** @description Empty keeps both. Defaults to `machines.arch`. */
+                arch?: "amd64" | "arm64" | "";
+                /** @description Defaults to `machines.min_cpu`. */
+                min_cpu?: number;
+                /** @description 0 means no limit. Defaults to `machines.max_cpu`. */
+                max_cpu?: number;
+                /** @description Keep zones whose interruption rate is at most this, 0 to 1; empty means no limit. When set, zones without a rate are dropped. Defaults to `machines.max_interruption_rate`. */
+                max_interruption_rate?: string;
+            };
             header?: never;
             path: {
                 driver: string;
@@ -1865,9 +1927,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        items: components["schemas"]["Offering"][];
-                    };
+                    "application/json": components["schemas"]["OfferingList"];
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -1906,12 +1966,22 @@ export interface operations {
     comparePrices: {
         parameters: {
             query?: {
+                /** @description Comma-separated regions to compare, any of the driver's regions. Defaults to the driver's regions in the settings. */
+                regions?: string;
+                /** @description How many instance types to return per region, cheapest per usable vCPU-hour first. Every type that passes the filters is still priced to find them. */
+                limit?: number;
                 /** @description Comma-separated instance types to keep. */
                 instance_types?: string;
-                min_cpu?: number;
-                arch?: "amd64" | "arm64";
-                /** @description Comma-separated levels to keep, of `entry`, `enterprise` and `credit_entry`. Types whose level is unknown are dropped when this is given. */
+                /** @description Comma-separated levels to keep, of `entry`, `enterprise` and `credit_entry`; empty keeps every level. Types whose level is unknown are dropped when levels are given. Defaults to `machines.family_levels`. */
                 family_levels?: string;
+                /** @description Empty keeps both. Defaults to `machines.arch`. */
+                arch?: "amd64" | "arm64" | "";
+                /** @description Defaults to `machines.min_cpu`. */
+                min_cpu?: number;
+                /** @description 0 means no limit. Defaults to `machines.max_cpu`. */
+                max_cpu?: number;
+                /** @description Keep zones whose interruption rate is at most this, 0 to 1; empty means no limit. When set, zones without a rate are dropped. Defaults to `machines.max_interruption_rate`. */
+                max_interruption_rate?: string;
                 /** @description Quote a managed gateway of this type in every region that has prices. */
                 gateway_instance_type?: string;
                 /** @description Required with `gateway_instance_type`. */
@@ -2002,11 +2072,12 @@ type ReadonlyArray<T> = [
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const pathsCostGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/cost"]["get"]["parameters"]["query"]["group_by"]> = ["day", "region", "instance_type", "workload"];
 export const pathsMetricsGetParametersQueryGroup_byValues: ReadonlyArray<FlattenedDeepRequired<paths>["/metrics"]["get"]["parameters"]["query"]["group_by"]> = ["region", "instance_type", "workload", "gateway"];
+export const pathsDriversDriverRegionsRegionOfferingsGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/offerings"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64", ""];
 export const pathsDriversDriverRegionsRegionGatewayPriceGetParametersQueryPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/regions/{region}/gateway-price"]["get"]["parameters"]["query"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
-export const pathsDriversDriverPriceComparisonGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64"];
+export const pathsDriversDriverPriceComparisonGetParametersQueryArchValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["arch"]> = ["amd64", "arm64", ""];
 export const pathsDriversDriverPriceComparisonGetParametersQueryGateway_period_monthsValues: ReadonlyArray<FlattenedDeepRequired<paths>["/drivers/{driver}/price-comparison"]["get"]["parameters"]["query"]["gateway_period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const alertSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["severity"]> = ["warning", "critical"];
-export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_expiring", "gateway_maintenance"];
+export const alertKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Alert"]["kind"]> = ["gateway_lost", "register_timeout", "budget_cap_hit", "below_target", "driver_error", "region_setup", "gateway_expiring", "gateway_maintenance", "instance_type_unavailable"];
 export const gatewayStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Gateway"]["status"]> = ["online", "lost", "provisioning"];
 export const instanceStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["InstanceState"]> = ["launching", "registering", "ready", "draining", "terminated"];
 export const instanceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Instance"]["arch"]> = ["amd64", "arm64"];
@@ -2020,5 +2091,8 @@ export const metricNameValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const regionGatewayModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["mode"]> = ["managed", "external"];
 export const regionGatewayPeriod_monthsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionGateway"]["period_months"]> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 24, 36];
 export const regionStatusGateway_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RegionStatus"]["gateway_mode"]> = ["managed", "external"];
+export const machinePolicyFamily_levelsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MachinePolicy"]["family_levels"]> = ["entry", "enterprise", "credit_entry"];
+export const machinePolicyArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MachinePolicy"]["arch"]> = ["amd64", "arm64", ""];
+export const machinePolicyList_modeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MachinePolicy"]["list_mode"]> = ["allow", "deny"];
 export const offeringArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Offering"]["arch"]> = ["amd64", "arm64"];
 export const offeringPriceArchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OfferingPrice"]["arch"]> = ["amd64", "arm64"];
