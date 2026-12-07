@@ -213,6 +213,7 @@ export function WorkloadsSection({ draft }: SectionProps) {
 
   // 切到共用脚本时先把专用脚本存起来, 切回来还在
   const [stash, setStash] = useState<Record<number, string>>({})
+  const [noScripts, setNoScripts] = useState<number | null>(null)
 
   return (
     <div className="flex flex-col gap-5">
@@ -241,11 +242,13 @@ export function WorkloadsSection({ draft }: SectionProps) {
                   <button
                     key={mode}
                     type="button"
-                    disabled={mode === 'shared' && scripts.length === 0}
-                    title={mode === 'shared' && scripts.length === 0 ? t('workloadForm.noScripts') : undefined}
                     className={`rounded-md px-3 py-1.5 text-sm transition-colors ${on ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-secondary hover:text-ink'}`}
                     onClick={() => {
                       if (on) {
+                        return
+                      }
+                      if (mode === 'shared' && scripts.length === 0) {
+                        setNoScripts(index)
                         return
                       }
                       if (mode === 'shared') {
@@ -269,6 +272,12 @@ export function WorkloadsSection({ draft }: SectionProps) {
               })}
             </div>
             <p className="mb-3 text-xs text-ink-muted">{t(`workloadForm.modeHint.${shared ? 'shared' : 'dedicated'}`)}</p>
+            {noScripts === index && scripts.length === 0 && (
+              <p className="fresh-in mb-3 rounded-lg bg-accent-soft px-3 py-2 text-sm text-ink-secondary">
+                {t('workloadForm.noScripts')}{' '}
+                <Link to="/settings?tab=scripts" className="font-medium text-accent-strong hover:underline">{t('workloadForm.goScripts')}</Link>
+              </p>
+            )}
 
             {shared ? (
               <div className="flex flex-col gap-4">
