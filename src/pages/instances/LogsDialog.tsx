@@ -27,7 +27,7 @@ function LogsView({ instanceId }: { instanceId: string }) {
   const box = useRef<HTMLPreElement>(null)
 
   const [tail, setTail] = useState<number | null>(200)
-  const [follow, setFollow] = useState(false)
+  const [follow, setFollow] = useState(true)
   const [lines, setLines] = useState<string[]>([])
   const [error, setError] = useState<unknown>(null)
   const [state, setState] = useState<'loading' | 'live' | 'ended' | 'idle'>('loading')
