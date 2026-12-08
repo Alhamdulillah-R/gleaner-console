@@ -1545,6 +1545,14 @@ export interface components {
              *     regions; the console should disable the switch otherwise. Omitted means false.
              */
             spread_regions?: boolean;
+            /**
+             * @description How evenly the slots are split over regions. One region holds at most
+             *     ceil(target_concurrency x (1 - region_balance / 2)) slots of real capacity: 0 only
+             *     looks at cost, 1 caps every region at half (20 becomes 10 + 10). Within the cap the
+             *     plan is still the cheapest. Greater than 0 needs at least two enabled regions, like
+             *     `spread_regions`; a slider from 0 to 1 fits it. Omitted means 0.
+             */
+            region_balance?: number;
         };
         SharedScript: {
             name: string;
@@ -1692,6 +1700,8 @@ export interface components {
             machines: components["schemas"]["MachinePolicy"] | null;
             /** @description Make `combined` use at least two regions, like `WorkloadSettings.spread_regions`. */
             spread_regions?: boolean;
+            /** @description Cap each region's share of `combined`, like `WorkloadSettings.region_balance`. */
+            region_balance?: number;
         };
         Sizing: {
             driver: string;

@@ -2,10 +2,11 @@ import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { X } from 'lucide-react'
 import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
-import { Badge, Button, Empty, Field, Input, NumberInput, Select, Textarea } from '../../components/ui'
+import { Badge, Button, Empty, Field, Input, NumberInput, Select, Slider, Textarea } from '../../components/ui'
 import { formatBytes } from '../../lib/format'
 import { RedeployButton } from '../workloads/Redeploy'
 import type { SettingsDraft } from './draft'
@@ -376,6 +377,11 @@ export function WorkloadsSection({ draft }: SectionProps) {
                 <span className="block text-xs text-ink-muted">{enabledRegions < 2 ? t('workloadForm.spreadNeedsRegions', { count: enabledRegions }) : t('workloadForm.spreadHint')}</span>
               </span>
             </label>
+            <div className={`mt-3 max-w-md ${enabledRegions < 2 && (workload.region_balance ?? 0) === 0 ? 'pointer-events-none opacity-50' : ''}`}>
+              <Field label={t('workloadForm.balance')} hint={balanceHint(t, workload.target_concurrency, workload.region_balance ?? 0)}>
+                <Slider value={workload.region_balance ?? 0} min={0} max={1} step={0.1} onChange={(value) => set((target) => { target.region_balance = value })} />
+              </Field>
+            </div>
           </div>
         )
       })}
@@ -405,4 +411,14 @@ export function WorkloadsSection({ draft }: SectionProps) {
       </div>
     </div>
   )
+}
+
+/**
+ * 均衡滑条的说明: 单地域最多放多少槽。
+ */
+export function balanceHint(t: TFunction, target: number, balance: number): string {
+  if (balance === 0) {
+    return t('workloadForm.balanceNone')
+  }
+  return t('workloadForm.balanceCap', { count: Math.ceil(target * (1 - balance / 2)) })
 }

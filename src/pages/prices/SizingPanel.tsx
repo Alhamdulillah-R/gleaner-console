@@ -5,8 +5,9 @@ import { ChevronRight, LoaderCircle } from 'lucide-react'
 import { unwrap, type Schemas } from '../../api/client'
 import { useApi } from '../../app/session'
 import { FamilyBadge, InterruptionBadge } from '../../components/status'
-import { Badge, Button, Card, Empty, Field, Loaded, NumberInput, Select, Table } from '../../components/ui'
+import { Badge, Button, Card, Empty, Field, Loaded, NumberInput, Select, Slider, Table } from '../../components/ui'
 import { formatMoney, formatNumber } from '../../lib/format'
+import { balanceHint } from '../settings/workloads'
 
 type SizingRequest = Schemas['SizingRequest']
 
@@ -24,6 +25,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
   const [slots, setSlots] = useState<number | null>(8)
   const [maxInstances, setMaxInstances] = useState<number | null>(20)
   const [spread, setSpread] = useState(false)
+  const [balance, setBalance] = useState(0)
   const [request, setRequest] = useState<SizingRequest | null>(null)
   const [picked, setPicked] = useState('')
   const [open, setOpen] = useState(false)
@@ -45,6 +47,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
     }
     setPicked(name)
     setSpread(workload.spread_regions ?? false)
+    setBalance(workload.region_balance ?? 0)
     setCpu(workload.cpu_per_slot)
     setMemory(workload.memory_gib_per_slot)
     setSlots(workload.target_concurrency)
@@ -86,6 +89,11 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
               <input type="checkbox" checked={spread} onChange={(e) => setSpread(e.target.checked)} />
               {t('workloadForm.spread')}
             </label>
+            <div className="w-64">
+              <Field label={t('workloadForm.balance')} hint={balanceHint(t, slots ?? 0, balance)}>
+                <Slider value={balance} min={0} max={1} step={0.1} onChange={setBalance} />
+              </Field>
+            </div>
             <Button
               variant="primary"
               disabled={!ready}
@@ -98,6 +106,7 @@ export function SizingPanel({ driver, regions, workloads }: { driver: string; re
                 max_instances: maxInstances!,
                 machines: null,
                 spread_regions: spread,
+                region_balance: balance,
               })}
             >
               {t('sizing.run')}
