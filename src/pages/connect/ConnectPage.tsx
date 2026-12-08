@@ -56,6 +56,13 @@ export function ConnectPage() {
             <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required />
           </Field>
           {error != null && <ErrorNote error={error} />}
+          {/* 网络层失败 fetch 抛 TypeError, 浏览器不给原因, 最常见是没接受 brain 的自签证书 */}
+          {error instanceof TypeError && (
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              {t('connect.unreachable')}{' '}
+              <a className="break-all text-accent-strong underline" href={`${brain.trim().replace(/\/+$/, '')}/api/v1/control`} target="_blank" rel="noreferrer">{brain.trim().replace(/\/+$/, '')}/api/v1/control</a>
+            </p>
+          )}
           <Button type="submit" variant="primary" className="mt-1 py-2" disabled={busy}>{busy ? t('connect.checking') : t('connect.submit')}</Button>
         </div>
       </form>

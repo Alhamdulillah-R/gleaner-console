@@ -48,6 +48,7 @@ export const zh: Messages = {
     token: '管理员 token',
     submit: '连接',
     checking: '检查中…',
+    unreachable: '浏览器没收到 brain 的响应。brain 用自签证书时，先在新标签页打开下面的地址、接受证书警告（之后显示 401 是正常的），再回来点连接：',
     unauthorized: 'brain 拒绝了这个 token，请重新输入。',
   },
   control: {

@@ -46,6 +46,7 @@ export const en = {
     token: 'Admin token',
     submit: 'Connect',
     checking: 'Checking…',
+    unreachable: 'The browser got no answer from the brain. With a self-signed certificate, open this address in a new tab, accept the warning (a 401 page is fine), then come back and connect:',
     unauthorized: 'The brain rejected the token. Enter it again.',
   },
   control: {
